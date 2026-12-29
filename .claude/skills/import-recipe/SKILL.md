@@ -20,7 +20,7 @@ are several recipes, do them one by one with this whole procedure.
 ## 1. The connector
 
 Use the recipes connector's tools: `list_folders`, `find_recipes`,
-`read_recipe`, `save_recipe`, `set_photo`. Follow its own instructions
+`read_recipe`, `save_recipe`, `set_photo`, `page_photos`. Follow its own instructions
 (how to name files, what to do when a name is taken, photos). If its tools
 are not available in this session, stop and tell Jens to connect the
 recipes connector (setup in `connector/README.md`); do not write into the
@@ -60,12 +60,16 @@ the web address. Without a web address (pasted text, cookbook photo), or
 when the site blocks the download, give Jens the "Add photo" link that
 `save_recipe` returned.
 
+From a web address, also look for step photos with `page_photos` and add the
+ones that show how something is done (roll, fold, shape, assemble) with
+`set_photo` and the step of our recipe, as the connector's instructions say.
+
 ## 6. Report
 
 Keep it short:
 
 - Title and where it was saved (folder and file name), and whether the photo
-  was added.
+  was added. Which steps got a photo, if any.
 - The link `save_recipe` gave. Signed in, the live site shows it at once;
   friends see it after the next hourly update.
 - The skill's summary of conversion decisions.

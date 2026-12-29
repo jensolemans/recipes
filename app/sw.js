@@ -44,7 +44,7 @@ const fresh = (req) => fetch(req, { cache: 'no-cache' }).then((res) => keep(req,
 async function prunePhotos(res) {
   try {
     const { recipes = [] } = await res.clone().json();
-    const ids = new Set(recipes.map((r) => r.image).filter(Boolean));
+    const ids = new Set(recipes.flatMap((r) => [r.image, ...Object.values(r.steps || {}).map(([id]) => id)]).filter(Boolean));
     if (!ids.size) return;
     const cache = await caches.open(CACHE);
     for (const req of await cache.keys()) {

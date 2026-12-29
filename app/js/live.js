@@ -6,6 +6,8 @@ import * as shop from './shopping.js';
 import * as plan from './plan.js';
 import { cardImg } from './home.js';
 import { renderAccount, renderFoot, route } from './app.js';
+import { useStepFiles } from './photos.js';
+import { stepPhotoFiles } from './steps.js';
 import { S, makeEntry } from './state.js';
 import { toast } from './ui.js';
 import { $, $$, IMAGE_EXTS, SKIP_TOP, collator, encPath, esc, pool, saved } from './util.js';
@@ -98,6 +100,7 @@ export async function goLive() {
     // A changed photo comes after the recipes show, with an empty frame
     // where there was none before.
     const photo = (e, img) => { e.photoLoading = !e.thumbUrl; photos.push(() => loadDriveImage(e, img)); };
+    const stepFiles = stepPhotoFiles(files); // these load when their recipe opens
     for (const [p, f] of files) {
       if (!p.endsWith('.cook') || SKIP_TOP.test(p)) continue;
       const path = p.slice(0, -5);
@@ -106,6 +109,7 @@ export async function goLive() {
       const img = findDriveImage(files, path);
       if (old && old.md5 === f.md5Checksum) {
         old.driveId = f.id;
+        useStepFiles(old, stepFiles.get(path));
         old.driveImage = img;
         if (img && img.md5Checksum !== old.imageMd5) photo(old, img);
         if (!img) { old.imageUrl = null; old.thumbUrl = null; }
@@ -121,6 +125,7 @@ export async function goLive() {
         if (keepImg) { e.imageUrl = old.imageUrl; e.thumbUrl = old.thumbUrl; e.fullPending = old.fullPending; }
         e.driveId = f.id;
         e.driveImage = img;
+        useStepFiles(e, stepFiles.get(path), old?.stepPhotos);
         S.recipes.set(path, e);
         if (img && !keepImg) photo(e, img);
       });

@@ -202,6 +202,7 @@ export default async function () {
     await wp.waitForSelector(P);
     ok(true, 'the rail opens the plan beside the recipes');
     const btnX = () => wp.$eval('.side-head a.icon-btn', (a) => Math.round(a.getBoundingClientRect().left));
+    await wp.waitForTimeout(400); // the panel has settled
     const x1 = await btnX();
     await wp.click('.side [data-side-tab="list"]');
     await wp.waitForSelector('.side .shop-panel');

@@ -13,6 +13,7 @@ import { fullPhoto, heroBackdrop } from './live.js';
 import { go, parseHash } from './app.js';
 import { P, byDayMeal, canPlan, dayWord, isCooked, planUndo, saveRecipe } from './planner.js';
 import { shareView } from './lazy.js';
+import { stepPhoto, wireStepPhotos } from './photos.js';
 import { showSideTab, sideMode } from './side.js';
 import { S } from './state.js';
 import { wireTimerChips } from './timers.js';
@@ -170,8 +171,8 @@ export function wireSort(root, redraw) {
   });
 }
 
-/** Renders ingredients, cookware and method for a parsed recipe. */
-export function recipeBody(parsed, { interactive = true, path = '' } = {}) {
+/** Renders ingredients, cookware and method for a parsed recipe, with the step photos of `entry`. */
+export function recipeBody(parsed, { interactive = true, path = '', entry = null } = {}) {
   const { recipe } = parsed;
   if (!recipe) return '<p class="muted">This recipe could not be read.</p>';
   const checked = S.checked.get(path) || new Set();
@@ -193,14 +194,17 @@ export function recipeBody(parsed, { interactive = true, path = '' } = {}) {
     </li>`);
   }
 
-  const method = (recipe.sections || []).map((sec) => {
+  let flat = 0;
+  const method = (recipe.sections || []).map((sec, si) => {
     const parts = [];
     let steps = [];
     const flush = () => { if (steps.length) { parts.push(`<ol class="steps">${steps.join('')}</ol>`); steps = []; } };
     for (const c of sec.content || []) {
       if (c.type === 'text') { flush(); parts.push(`<p class="note">${esc(c.value)}</p>`); continue; }
       const html = (c.value.items || []).map((it) => stepItem(it, recipe, interactive)).join('');
-      steps.push(`<li class="step" value="${c.value.number}"><span class="step-n" aria-hidden="true">${c.value.number}</span><p>${html}</p></li>`);
+      flat++;
+      const photo = entry ? stepPhoto(entry, { s: si + 1, n: c.value.number, flat, section: sec.name || '' }) : '';
+      steps.push(`<li class="step" value="${c.value.number}"><span class="step-n" aria-hidden="true">${c.value.number}</span><p>${html}</p>${photo}</li>`);
     }
     flush();
     return `${sec.name ? `<h3 class="section-name">${esc(sec.name)}</h3>` : ''}${parts.join('')}`;
@@ -360,7 +364,7 @@ export async function showRecipe(rawPath, params) {
     const factor = base ? servings / base : mult;
     parsed = parseRecipe(e.src, factor);
     $('#facts').innerHTML = factsList(e, parsed, factor);
-    $('#body').innerHTML = recipeBody(parsed, { path });
+    $('#body').innerHTML = recipeBody(parsed, { path, entry: e });
     // The end of the method: what you noticed while cooking goes back in.
     if (owner) $('#body .method').insertAdjacentHTML('beforeend', `<p class="cooked">Cooked it? <a ${claudeLink(path, true)}>Note what to change for next time</a></p>`);
     drawScaler();
@@ -415,6 +419,7 @@ export async function showRecipe(rawPath, params) {
       });
     });
     wireTimerChips($('#body'), e.path, e.title);
+    wireStepPhotos($('#body'), e);
   };
 
   // The basket says whether the recipe is on the list: filled with a check
@@ -511,7 +516,7 @@ export async function showRecipe(rawPath, params) {
 export function cookSteps(recipe) {
   const steps = [];
   let notes = [];
-  for (const sec of recipe.sections || []) {
+  for (const [si, sec] of (recipe.sections || []).entries()) {
     for (const c of sec.content || []) {
       if (c.type === 'text') { notes.push(c.value); continue; }
       const items = c.value.items || [];
@@ -521,6 +526,7 @@ export function cookSteps(recipe) {
         if (it.type === 'cookware' && !tools.includes(it.index)) tools.push(it.index);
       }
       steps.push({
+        s: si + 1, n: c.value.number, flat: steps.length + 1, section: sec.name || '', // its place, for its photo
         chapter: sec.name || '', notes, after: [],
         html: items.map((it) => stepItem(it, recipe, true)).join(''),
         ings: ings.map((i) => recipe.ingredients[i]).filter((ing) => ing && shouldList(ing)),

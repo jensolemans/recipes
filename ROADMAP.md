@@ -134,14 +134,15 @@ Mostly front end, quick wins, used every week.
   is below the first screen. Make Cook the obvious next step, for example a
   labelled button pinned at the bottom on phones. Start with mockups of the
   recipe page on phone and desktop.
-- [ ] **Photos in steps.** More than one photo per recipe, so each step can
-  have its own, shown in the method and large in cook mode. Cooklang does
-  this with files next to the recipe, named with the step number (like
-  `Chicken French.3.jpg`); its docs disagree on whether counting starts at 0
-  or 1, so check what the Cooklang app does first. Needs the build, the live
-  Drive photos, the editor (add a photo to a step), moving and deleting a
-  recipe with all its photos, and `set_photo` in the connector.
-  *Mela, Mealie, Crouton.*
+- [x] **Photos in steps.** Each step can have its own photo, shown in the
+  method, large in cook mode and full screen with zoom. Files next to the
+  recipe with Cooklang's step numbers (`spanakopita.3.2.jpg`: section 3,
+  step 2). Added under Edit, Step photos; they follow their step when the
+  recipe is edited, moved or deleted in the app. *Mela, Mealie, Crouton.*
+- [x] **Step photos through Claude.** `save_recipe` and `move_recipe` in the
+  connector keep step photos with their step, `set_photo` adds, replaces or
+  removes one, and an import brings in the step photos of the recipe page
+  when it lists them per step (`page_photos`).
 - [ ] **Plan V2.** A better meal plan, modelled on "Mijn Maaltijdplanner" in
   the Albert Heijn app: a cooking calendar for recipes, products and notes,
   planned straight from the recipe page, with the ingredients put on the

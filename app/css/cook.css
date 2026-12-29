@@ -32,6 +32,7 @@ body[data-view="cook"] .timers { bottom: calc(var(--cook-foot, 120px) + 8px); }
 .cook-chapter, .cook-count { margin: 0 0 6px; font-size: 14px; color: var(--muted); font-weight: 600; }
 .cook-text { font-family: var(--text); font-size: 27px; line-height: 1.5; margin: 0 0 22px; }
 .cook-text .timer-chip { font-size: .74em; }
+.cook-step > .step-photo { margin-bottom: 16px; border-radius: 14px; }
 .cook-sum { list-style: none; margin: 0; padding: 14px 0 0; border-top: 1px solid var(--line); font-size: 16px; line-height: 1.8; color: var(--muted); }
 .cook-sum b { color: var(--ink); font-weight: 700; }
 .cook-sum .is-tool { color: var(--muted); }
@@ -110,6 +111,16 @@ html:has(.cook[data-mode="scroll"]:not(.is-gliding)) { scroll-snap-type: y manda
   .cook-text { font-size: clamp(34px, 1.2vw + 1.4vh + 10px, 52px); }
   .cook-sum { font-size: 18px; }
   .cf-step .cook-text { font-size: clamp(28px, 1vw + 1vh + 10px, 40px); }
+  /* a step photo stands beside the words, both in the middle */
+  .cook-step:has(> .step-photo) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: 1fr auto auto 1fr; column-gap: 40px; }
+  .cook-step > .cook-chapter { grid-row: 2; }
+  .cook-step > .cook-words { grid-row: 3; }
+  .cook-step > .step-photo { grid-column: 2; grid-row: 1 / -1; align-self: center; margin: 0; aspect-ratio: 1; max-height: 62dvh; }
+  .cook-flow:has(.step-photo) { max-width: 960px; }
+  .cook-flow:has(.step-photo) .cf-step:not(:has(.step-photo)) > * { max-width: 40rem; }
+  .cf-step .cook-step > .step-photo { aspect-ratio: 4 / 3; align-self: start; }
+  .cf-step .cook-step:has(> .step-photo) { grid-template-rows: auto; }
+  .cf-step .cook-step > .cook-words { grid-row: 1; }
   .cook-foot { border-top: 1px solid var(--line); }
   .cook-nav { position: relative; }
   .cook-arrow { width: auto; height: 44px; border-radius: 999px; padding: 0 18px; display: inline-flex; gap: 8px; font-weight: 600; font-size: 15px; }

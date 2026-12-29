@@ -11,6 +11,7 @@ import { openChoose } from './choose.js';
 import { BULB_ICON, CARDS_ICON, CHECK_ICON, CLOSE_ICON, LEFT_ICON, LIST_ICON, RIGHT_ICON } from './icons.js';
 import { go, parseHash } from './app.js';
 import { markCooked } from './planner.js';
+import { stepPhoto, wireStepPhotos } from './photos.js';
 import { baseServings, byAisle, cookSteps, ingChapters, ingItems, ingLines, ingName, sortToggle, wireSort } from './recipe.js';
 import { S } from './state.js';
 import { wireTimerChips } from './timers.js';
@@ -114,15 +115,20 @@ export async function showCook(rawPath, params) {
 
   const ingLine = (qty, name, note = '') => `<li>${qty ? `<b>${esc(qty)}</b> ` : ''}${esc(name)}${note ? ` <span class="ing-note">${esc(note)}</span>` : ''}</li>`;
 
-  const stepHTML = (s) => `
+  // The photo sits above the words, so it is always in the same place; on
+  // bigger screens beside them.
+  const stepHTML = (s) => `<div class="cook-step">
     ${s.chapter ? `<p class="cook-chapter">${esc(s.chapter)}</p>` : ''}
+    ${stepPhoto(e, s, true)}
+    <div class="cook-words">
     ${s.notes.map((n) => `<p class="note">${esc(n)}</p>`).join('')}
     <p class="cook-text">${s.html}</p>
     ${s.after.map((n) => `<p class="note">${esc(n)}</p>`).join('')}
     ${s.ings.length || s.tools.length ? `<ul class="cook-sum">
       ${s.ings.map((ing) => ingLine(fmtQuantity(ing.quantity), ingName(ing), ing.note)).join('')}
       ${s.tools.map((c) => `<li class="is-tool">${esc(c.alias || c.name)}</li>`).join('')}
-    </ul>` : ''}`;
+    </ul>` : ''}
+    </div></div>`;
 
   const readyText = () => {
     // The rows on screen: as written, an ingredient can be in two chapters.
@@ -345,6 +351,7 @@ export async function showCook(rawPath, params) {
 
   const wire = () => {
     wireTicks();
+    wireStepPhotos(stage, e);
     wireSort(stage, () => { $('.ing-lines', stage).innerHTML = ingLines(list.ings, checked, { links: false, chapters: list.chapters }); wireTicks(); });
     if (mode === 'steps') wireTimerChips(stage, e.path, `${e.title}, step ${at}`);
     else $$('.cf-step', stage).forEach((li) => wireTimerChips(li, e.path, `${e.title}, step ${li.dataset.at}`));
@@ -395,7 +402,7 @@ export async function showCook(rawPath, params) {
   if (cookKeys) document.removeEventListener('keydown', cookKeys);
   cookKeys = (ev) => {
     if (document.body.dataset.view !== 'cook' || ev.ctrlKey || ev.metaKey || ev.altKey) return;
-    if (ev.target.closest('input, textarea, select, [contenteditable]') || $('#modal').open) return;
+    if (ev.target.closest('input, textarea, select, [contenteditable]') || $('#modal').open || $('#viewer').open) return;
     const k = ev.key;
     if (k === 'ArrowRight' || k === 'PageDown' || (k === ' ' && !ev.target.closest('button, a'))) { ev.preventDefault(); if (at < steps.length) go2(at + 1, 1); }
     else if (k === 'ArrowLeft' || k === 'PageUp') { ev.preventDefault(); if (at > 0) go2(at - 1, -1); }

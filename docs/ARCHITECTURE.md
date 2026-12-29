@@ -39,6 +39,8 @@ earlier ones; `responsive.css` and `print.css` come last). The modules are in
 | `lazy.js` | Loaders for the views that load on first use |
 | `choose.js` | New and Edit: Ask Claude or the editor |
 | `live.js` | Signed in: recipes and photos live from Drive |
+| `steps.js` | Step photos: which step they go with, following edits; shared with the connector |
+| `photos.js` | Step photos on the page and the full-screen view |
 | `home.js` | Home: search, sort, cards, the folder button and filter bar |
 | `recipe.js` | The recipe page and the ingredient helpers others share |
 | `share.js` | Share sheet and QR card (lazy) |
@@ -109,6 +111,31 @@ chapters that use ingredients are listed per chapter under its name
 (`ingChapters` in `recipe.js`), on the recipe page and in the mise en place.
 An ingredient used twice in one chapter is added up there; one used in two
 chapters shows in both. "By aisle" stays one merged list.
+
+### Step photos (`steps.js`, `photos.js`, `editor.js`)
+
+A step can have one photo: how to fold, roll or assemble. It is a file next
+to the recipe, named the way the Cooklang apps do, and nothing changes in the
+`.cook` text: `spanakopita.3.2.jpg` is step 2 of section 3. Both count from 1,
+steps before the first heading are section 1, and notes do not count. The short
+form `spanakopita.7.jpg` (step 7 of the whole recipe) is read too, after the
+long one. The site always saves the long one.
+
+`e.stepPhotos` holds them per recipe by that number. The build puts them in
+the index; signed in, `live.js` takes them from the Drive listing and they
+only download when their recipe opens. They show beside the step (under it on
+phones), above the words in cook mode (beside them from 900 px), and small in
+print. A tap opens the photo whole on black (`openPhoto`): pinch, double tap,
+a click or the wheel zooms, dragging moves it.
+
+Edit, Step photos (`openStepPhotos` in `editor.js`) lists every step with a
+frame to add, change or remove its photo. A photo goes by its step's number,
+so when the editor saves, `followSteps` finds where each step went (same text,
+then most alike, then same place) and the photos are renamed. When the step is
+gone it asks, then trashes the photo. Moving, renaming and deleting a recipe
+takes them along. The connector does the same for Claude, with the same
+`steps.js`. Changes made in the phone app or in Drive itself do not rename
+them.
 
 ### Cook mode (`cook.js`)
 
@@ -200,7 +227,7 @@ descriptions).
 writes `data/recipes.json` (path, source, md5, mtime, photo id per recipe,
 plus the site config and `config/aisle.conf`, so friends can sort a recipe's
 ingredients "By aisle" on the recipe page and in the mise en place too) and
-resized photos in `img/` and `thumb/`. The md5 equals Drive's md5Checksum,
+resized photos (also of the steps) in `img/` and `thumb/`. The md5 equals Drive's md5Checksum,
 so the signed-in app only downloads files that changed since the last build.
 
 `data/recipes.json` is the public index: the site is static, and friends are
@@ -262,13 +289,22 @@ accounts the Drive folder is shared with as editors, only Claude's
 addresses) and gets list_folders, find_recipes, read_recipe, save_recipe (in
 place, refused when the version changed or the house style fails:
 `src/lint.js` ports cooklint and reads its word lists from
-`tools/cooklint.py` in Drive), move_recipe and set_photo (`src/photo.js`,
-resized by the Images binding). Setup in `connector/README.md`.
+`tools/cooklint.py` in Drive), move_recipe, set_photo (the dish photo, or one
+of a step; `src/photo.js`, resized by the Images binding) and page_photos
+(the photo per step in a web page's recipe data). Setup in
+`connector/README.md`.
+
+Step photos: save_recipe renames them when their step moved and refuses when
+a step with a photo is gone, unless told to drop it (then the photo goes to
+Drive's trash). Matching is the site's own `app/js/steps.js`. Counting the
+steps is `src/steps.js`, plain rules instead of the official parser, which
+takes more CPU time than the free plan gives; `test/steps.test.mjs` checks
+that both count the same.
 
 ## Tests
 
 - `tests/run.mjs`: Playwright tests in a real browser, one file per area
-  (`viewer`, `cook`, `editor`, `signin`, `list`, `plan`), sharing
+  (`viewer`, `cook`, `photos`, `editor`, `signin`, `list`, `plan`), sharing
   `tests/lib.mjs`: the checks and an in-memory fake of the Google Drive API.
   It starts its own `dev.py` on a free port with `tests/fixtures/recipes/`,
   and every area starts from a fresh fake Drive, so areas run on their own.

@@ -11,7 +11,7 @@
     color-scheme: light;
   }
   body { background: #fff; color: #000; font-size: 10.5pt; min-height: 0; display: block; }
-  .topbar, .foot, .side, .tabbar, .timers, .toast, .modal, .share, .item, .skip, .crumbs, .recipe-actions, .tags, .tick, .cooked { display: none !important; }
+  .topbar, .foot, .side, .tabbar, .timers, .toast, .modal, .share, .item, .viewer, .skip, .crumbs, .recipe-actions, .tags, .tick, .cooked { display: none !important; }
   main { max-width: none; padding: 0; }
   .print-only { display: block; }
 
@@ -38,6 +38,9 @@
   .method { max-width: none; }
   .section-name { font-size: 11pt; margin: 5mm 0 1mm; break-after: avoid; }
   .step { grid-template-columns: 6mm minmax(0, 1fr); gap: 2mm; padding: 1.8mm 0; break-inside: avoid; }
+  .step:has(> .step-photo) { grid-template-columns: 6mm minmax(0, 1fr) 32mm; column-gap: 2mm; }
+  .step > .step-photo { grid-column: 3; border-radius: 1.5mm; margin: 0; }
+  .step.is-done .step-photo { opacity: 1; }
   .step-n { font-size: 11pt; }
   .step p { font-size: 11pt; line-height: 1.45; }
   .step.is-done p, .step.is-done .step-n { opacity: 1; }

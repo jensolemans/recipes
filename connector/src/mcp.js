@@ -3,7 +3,9 @@
 // save Jens's recipe folder in Google Drive with his own Google key.
 
 import { lint, rulesFrom } from './lint.js';
-import { getPhoto } from './photo.js';
+import { followSteps, photoKey, stepPhotoFiles } from '../../app/js/steps.js';
+import { getPhoto, pageSteps } from './photo.js';
+import { stepsOf } from './steps.js';
 
 const DRIVE = 'https://www.googleapis.com/drive/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
@@ -19,7 +21,9 @@ Whenever you write, convert or change a recipe, use the cooklang-recipe skill an
 
 Saving: save_recipe checks the recipe against the house style (tools/cooklint.py) and refuses it with a list of problems; fix them and save again. For a change to an existing recipe, pass the version read_recipe gave. For a new recipe, pick the folder with list_folders and name the file after the title in snake_case; if that name is taken, ask Jens whether to replace it, use another name or skip. After saving, give Jens the link to the recipe.
 
-Photos: every recipe needs one. For a recipe from a web page, add the page's photo with set_photo and the page address, right after saving. For a cookbook page or anything else without a photo link, give Jens the "Add photo" link that save_recipe returns, where he can paste or pick one. A photo of a cookbook page is never the dish photo.`;
+Photos: every recipe needs one. For a recipe from a web page, add the page's photo with set_photo and the page address, right after saving. For a cookbook page or anything else without a photo link, give Jens the "Add photo" link that save_recipe returns, where he can paste or pick one. A photo of a cookbook page is never the dish photo.
+
+Step photos: a step can have its own photo that shows how it is done (roll, fold, shape, assemble). They go by section and step number, "2.1" is step 1 of section 2; read_recipe lists the ones a recipe has. When you import a recipe from a web page, look for them with page_photos after saving, and add each one that really helps to the step of our recipe where that happens: set_photo with the image's address and step. The steps of the page and of our recipe are often split differently, so match them by what happens in them, not by number; skip photos that only show stirring or a finished plate. When you change a recipe, save_recipe and move_recipe keep each photo with its step by themselves.`;
 
 const TOOLS = [
   {
@@ -45,7 +49,7 @@ const TOOLS = [
   {
     name: 'read_recipe',
     title: 'Read a recipe',
-    description: 'The full text of one recipe, with whether it has a photo and its link on the recipe site. Takes a path from find_recipes ("05 Mains/Curry/dal"), with or without .cook, or a link to the recipe on the site.',
+    description: 'The full text of one recipe, with its photo, its step photos and its link on the recipe site. Takes a path from find_recipes ("05 Mains/Curry/dal"), with or without .cook, or a link to the recipe on the site.',
     inputSchema: {
       type: 'object',
       properties: { path: { type: 'string', description: 'For example "05 Mains/Curry/dal".' } },
@@ -56,13 +60,14 @@ const TOOLS = [
   {
     name: 'save_recipe',
     title: 'Save a recipe',
-    description: 'Saves a recipe to Drive: a new one, or a change to an existing one (in place, so Drive keeps the old version in its history). Checks the house style first and refuses with a list of problems if it does not pass. Write the text with the cooklang-recipe skill.',
+    description: 'Saves a recipe to Drive: a new one, or a change to an existing one (in place, so Drive keeps the old version in its history). Checks the house style first and refuses with a list of problems if it does not pass. Step photos follow their step; it asks first when a step with a photo is gone. Write the text with the cooklang-recipe skill.',
     inputSchema: {
       type: 'object',
       properties: {
         path: { type: 'string', description: 'Folder and snake_case file name without .cook, for example "05 Mains/Curry/dal_tadka". The folder must exist.' },
         text: { type: 'string', description: 'The whole recipe: YAML frontmatter and Cooklang.' },
         version: { type: 'string', description: 'For a change to an existing recipe: the version read_recipe gave. Leave out for a new recipe.' },
+        drop_step_photos: { type: 'boolean', description: 'Save also when a step with a photo is gone; that photo goes to the Drive trash. Only after Jens said so.' },
       },
       required: ['path', 'text'],
     },
@@ -71,7 +76,7 @@ const TOOLS = [
   {
     name: 'move_recipe',
     title: 'Move or rename a recipe',
-    description: 'Moves a recipe to another folder and/or gives it a new file name. Its photo moves along.',
+    description: 'Moves a recipe to another folder and/or gives it a new file name. Its photo and step photos move along.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -84,18 +89,31 @@ const TOOLS = [
   },
   {
     name: 'set_photo',
-    title: 'Add the dish photo',
-    description: 'Saves the dish photo of a recipe from a web address: a recipe page (the photo is found in its recipe data or share image) or a direct image link. Saved next to the recipe as a JPEG of at most 1600 px and under 1 MB.',
+    title: 'Add a photo',
+    description: 'Saves the dish photo of a recipe from a web address: a recipe page (the photo is found in its recipe data or share image) or a direct image link. Saved next to the recipe as a JPEG of at most 1600 px and under 1 MB. With step it is the photo of that step instead, from a direct image link. With step and remove it takes that step photo away.',
     inputSchema: {
       type: 'object',
       properties: {
         path: { type: 'string', description: 'The recipe, for example "05 Mains/Curry/dal_tadka".' },
-        url: { type: 'string', description: 'The recipe page or the image itself.' },
-        replace: { type: 'boolean', description: 'Replace the photo the recipe already has. Only after Jens said so.' },
+        url: { type: 'string', description: 'The recipe page or the image itself. For a step only the image itself.' },
+        step: { type: 'string', description: 'For a step photo: section and step number, "2.1" is step 1 of section 2. Each == Section == counts, steps before the first one are section 1, and each section starts again at step 1. Notes (>) do not count. The answer quotes the step, so check that it is the right one.' },
+        replace: { type: 'boolean', description: 'Replace the photo the recipe or step already has. Only after Jens said so.' },
+        remove: { type: 'boolean', description: 'Move the photo of this step to the Drive trash. Needs step, no url. Only after Jens said so.' },
       },
-      required: ['path', 'url'],
+      required: ['path'],
     },
     annotations: { destructiveHint: false, openWorldHint: true },
+  },
+  {
+    name: 'page_photos',
+    title: 'Find step photos on a page',
+    description: 'The steps of a recipe page on the web with the address of the photo of each step, from its recipe data. Use the addresses with set_photo and step. Many sites have none.',
+    inputSchema: {
+      type: 'object',
+      properties: { url: { type: 'string', description: 'The recipe page.' } },
+      required: ['url'],
+    },
+    annotations: { readOnlyHint: true, openWorldHint: true },
   },
 ];
 
@@ -183,10 +201,12 @@ const RUN = {
     const idx = await drive.index();
     const r = findRecipe(idx, path);
     const text = await drive.text(r.id);
-    return `Path: ${r.path}.cook\nSite: ${siteLink(env, r.path)}\nPhoto: ${r.photo ? r.photo : 'none yet'}\nVersion: ${r.md5}\n\n${text}`;
+    const steps = stepsOf(text);
+    const withPhoto = steps.filter((x) => photoKey(r, x)).map((x) => `- ${stepName(x)}`);
+    return `Path: ${r.path}.cook\nSite: ${siteLink(env, r.path)}\nPhoto: ${r.photo ? r.photo : 'none yet'}\n${withPhoto.length ? `Step photos:\n${withPhoto.join('\n')}\n` : ''}Version: ${r.md5}\n\n${text}`;
   },
 
-  async save_recipe({ path, text, version }, drive, env) {
+  async save_recipe({ path, text, version, drop_step_photos: drop }, drive, env) {
     const idx = await drive.index();
     const p = clean(fromSiteLink(String(path || ''))).replace(/\.cook$/i, '');
     const folder = p.split('/').slice(0, -1).join('/');
@@ -216,6 +236,14 @@ const RUN = {
     if (check.errors.length) {
       throw userError(`Not saved. Fix these house style problems and save again:\n${bullets(check.errors)}${check.warnings.length ? `\n\nAlso worth fixing:\n${bullets(check.warnings)}` : ''}`);
     }
+    let follow = null;
+    if (existing && Object.keys(existing.stepPhotos).length) {
+      follow = followSteps(existing, stepsOf(await drive.text(existing.id)), stepsOf(body));
+      const gone = follow.lost.filter((x) => x.step);
+      if (gone.length && !drop) {
+        throw userError(`Not saved. ${gone.length === 1 ? 'A step with a photo is' : 'Steps with a photo are'} gone in the new text:\n${bullets(gone.map((x) => stepName(x.step)))}\nIf that was not the plan, put the step back. Otherwise ask Jens; if it is fine, save again with drop_step_photos: true, and the photo goes to the Drive trash.`);
+      }
+    }
     const saved = existing ? await drive.update(existing.id, body) : await drive.create(`${name}.cook`, idx.folders.get(folder), body);
     const lines = [
       `${existing ? 'Saved the change to' : 'Saved the new recipe'} ${p}.cook.`,
@@ -223,6 +251,7 @@ const RUN = {
       `Version: ${saved.md5Checksum}`,
       existing?.photo ? `Photo: ${existing.photo}` : `Photo: none yet. Add photo: ${siteLink(env, p, 'edit')}`,
     ];
+    if (follow) lines.push(...await moveStepPhotos(drive, existing, follow, name, idx.folders.get(folder), idx.folders.get(folder)));
     if (check.warnings.length) lines.push('', 'House style notes (saved anyway):', bullets(check.warnings));
     return lines.join('\n');
   },
@@ -243,12 +272,16 @@ const RUN = {
     const into = idx.folders.get(toFolder);
     await drive.move(r.id, { name: `${name}.cook`, from, to: into });
     if (r.photoId) await drive.move(r.photoId, { name: name + r.photo.slice(r.photo.lastIndexOf('.')), from, to: into });
-    return `Moved ${r.path}.cook to ${np}.cook${r.photoId ? ', with its photo' : ''}.\nSite: ${siteLink(env, np)}`;
+    const keys = Object.keys(r.stepPhotos);
+    const notes = await moveStepPhotos(drive, r, { keep: keys.map((k) => [k, k]), lost: [] }, name, from, into);
+    return [`Moved ${r.path}.cook to ${np}.cook${r.photoId ? ', with its photo' : ''}.`, ...notes, `Site: ${siteLink(env, np)}`].join('\n');
   },
 
-  async set_photo({ path, url, replace }, drive, env) {
+  async set_photo({ path, url, step, replace, remove }, drive, env) {
     const idx = await drive.index();
     const r = findRecipe(idx, path);
+    if (step != null && step !== '') return setStepPhoto({ r, url, step, replace, remove }, idx, drive, env);
+    if (remove) throw userError('Only step photos can be removed here; say which step. The dish photo can be replaced.');
     if (r.photo && !replace) {
       throw userError(`${r.path} already has a photo (${r.photo}). Ask Jens whether to replace it; if so, call again with replace: true.`);
     }
@@ -264,7 +297,62 @@ const RUN = {
     const size = photo.width ? `${photo.width} x ${photo.height}, ` : '';
     return `Saved the photo for ${r.path} as ${name} (${size}${Math.round(photo.bytes.length / 1024)} KB) from ${photo.source}.\nSite: ${siteLink(env, r.path)}`;
   },
+
+  async page_photos({ url }) {
+    const steps = await pageSteps(String(url || ''));
+    if (!steps.some((x) => x.image)) return 'This page lists no photos per step in its recipe data. If Jens wants one of its photos on a step, use set_photo with the address of that image.';
+    return `Steps on the page, with their photo:\n${steps.map((x, i) => `${i + 1}. ${x.section ? `(${x.section}) ` : ''}${short(x.text, 140)}\n   ${x.image || 'no photo'}`).join('\n')}\n\nThese numbers are the page's own; for set_photo use the step of our recipe where this happens.`;
+  },
 };
+
+/** The photo of one step: add, replace or remove. */
+async function setStepPhoto({ r, url, step, replace, remove }, idx, drive, env) {
+  const steps = stepsOf(await drive.text(r.id));
+  const want = String(step).trim();
+  const at = steps.find((x) => `${x.s}.${x.n}` === want);
+  if (!at) throw userError(`${r.path} has no step ${want}. Its steps:\n${steps.map((x) => `- ${stepName(x)}`).join('\n')}`);
+  const key = photoKey(r, at);
+  const old = key && r.stepPhotos[key];
+  if (remove) {
+    if (!old) throw userError(`Step ${stepName(at)} has no photo.`);
+    await drive.trash(old.id);
+    return `Moved the photo of step ${stepName(at)} to the Drive trash.\nSite: ${siteLink(env, r.path)}`;
+  }
+  if (old && !replace) throw userError(`Step ${stepName(at)} already has a photo. Ask Jens whether to replace it; if so, call again with replace: true.`);
+  const photo = await getPhoto(env, String(url || ''), { imageOnly: true });
+  const name = `${r.path.split('/').pop()}.${at.s}.${at.n}.jpg`;
+  const here = idx.folders.get(r.folder);
+  if (old) {
+    await drive.update(old.id, photo.bytes, 'image/jpeg');
+    if (old.name !== name) await drive.move(old.id, { name, from: here, to: here });
+  } else {
+    await drive.create(name, here, photo.bytes, 'image/jpeg');
+  }
+  return `Saved the photo of step ${stepName(at)}\nFile: ${name} (${Math.round(photo.bytes.length / 1024)} KB)\nSite: ${siteLink(env, r.path)}`;
+}
+
+/**
+ * Renames and moves the step photos of a recipe that was just saved or moved.
+ * That part is done, so a photo that fails is a note, not an error.
+ */
+async function moveStepPhotos(drive, r, { keep, lost }, name, from, to) {
+  let moved = 0;
+  const failed = [], trashed = [];
+  for (const { key } of lost) {
+    try { await drive.trash(r.stepPhotos[key].id); trashed.push(key); } catch { failed.push(r.stepPhotos[key].name); }
+  }
+  for (const [key, next] of keep) {
+    const f = r.stepPhotos[key];
+    const newName = `${name}.${next}${f.name.slice(f.name.lastIndexOf('.'))}`;
+    if (newName === f.name && from === to) continue;
+    try { await drive.move(f.id, { name: newName, from, to }); moved++; } catch { failed.push(f.name); }
+  }
+  const lines = [];
+  if (moved) lines.push(`Step photos: ${moved} moved along.`);
+  if (trashed.length) lines.push(`Step photos: ${trashed.length} moved to the Drive trash.`);
+  if (failed.length) lines.push(`Could not rename or move these step photos, tell Jens to check them: ${failed.join(', ')}.`);
+  return lines;
+}
 
 // ---------------------------------------------------------------- Drive
 
@@ -324,11 +412,13 @@ class Drive {
     }
     const recipes = new Map();
     const images = new Map();
+    const paths = new Map(); // every file by its path
     for (const f of files) {
       const folder = pathOf.get((f.parents || []).find((p) => pathOf.has(p)));
       if (folder === undefined) continue;
       const lower = f.name.toLowerCase();
       const at = (base) => (folder ? `${folder}/${base}` : base);
+      paths.set(at(f.name), f);
       if (lower.endsWith('.cook')) {
         const path = at(f.name.slice(0, -5));
         recipes.set(path, { id: f.id, path, folder, md5: f.md5Checksum, modified: f.modifiedTime, photo: '' });
@@ -337,10 +427,12 @@ class Drive {
         if (ext) images.set(at(f.name.slice(0, -ext.length)), f);
       }
     }
+    const steps = stepPhotoFiles(paths);
     for (const r of recipes.values()) {
       const img = images.get(r.path);
       r.photo = img?.name || '';
       r.photoId = img?.id || '';
+      r.stepPhotos = steps.get(r.path) || {}; // '2.1' -> its file
     }
     this.cached = { folders, recipes, extra, byId: new Map([...recipes.values()].map((r) => [r.id, r])) };
     return this.cached;
@@ -383,6 +475,11 @@ class Drive {
     return this.send(`${this.api}/files/${id}?${q}`, 'PATCH', JSON.stringify({ name }), 'application/json');
   }
 
+  /** To Drive's trash, where it can be put back for 30 days. */
+  trash(id) {
+    return this.send(`${this.api}/files/${id}?fields=id`, 'PATCH', JSON.stringify({ trashed: true }), 'application/json');
+  }
+
   /** The house style word lists, from tools/cooklint.py. */
   async rules(idx) {
     const src = await this.lintSource(idx);
@@ -415,6 +512,9 @@ class Drive {
 
 const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 const byName = (a, b) => collator.compare(a, b);
+/** "2.1 (Cooking): Heat oil in a heavy pan..." */
+const stepName = (x) => `${x.s}.${x.n}${x.section ? ` (${x.section})` : ''}: ${short(x.text)}`;
+const short = (text, max = 90) => (text.length > max ? `${text.slice(0, max).trimEnd()}...` : text);
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** "/05 Mains/dal/" -> "05 Mains/dal" */

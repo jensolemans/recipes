@@ -120,6 +120,33 @@ a.choose-opt:hover, button.choose-opt:hover { border-color: var(--muted); }
 .choose.is-pop .choose-opt b { font-size: 15px; }
 .choose.is-pop .choose-opt small { font-size: 13px; }
 
+/* ---------- step photos ---------- */
+/* Every step with a frame for its photo; a sheet on phones, a card on bigger screens. */
+.item.stepset { max-height: 90dvh; overflow-y: auto; overscroll-behavior: contain; }
+.item.stepset.is-wide { width: min(560px, calc(100vw - 32px)); }
+.item.stepset h2 { margin-bottom: 4px; }
+.stepset-lede { margin: 0 0 8px; color: var(--muted); font-size: 15px; }
+.stepset-lede.is-error { color: var(--danger); }
+.stepset h3 { margin: 20px 0 0; font-size: 14px; color: var(--muted); }
+.stepset ol { list-style: none; margin: 0; padding: 0; }
+.stepset li { display: grid; grid-template-columns: 24px minmax(0, 1fr) 84px; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.stepset li:last-child { border-bottom: 0; }
+.stepset li b { font-size: 17px; color: var(--muted); }
+.stepset li span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 15px; line-height: 1.4; }
+.stepset-slot {
+  position: relative; width: 84px; height: 56px; padding: 0; display: grid; place-items: center; overflow: hidden; cursor: pointer;
+  border: 1.5px dashed var(--dotted); border-radius: 10px; background: none; color: var(--muted);
+}
+.stepset-slot:hover { border-color: var(--ink); color: var(--ink); }
+.stepset-slot.has-photo { border: 0; background-color: var(--soft); }
+.stepset-slot img { width: 100%; height: 100%; object-fit: cover; }
+.stepset-slot:disabled { cursor: progress; }
+.stepset-slot.is-saving img { opacity: .45; }
+.stepset-slot.is-saving::after {
+  content: ""; position: absolute; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--strong);
+  animation: spin .9s linear infinite;
+}
+
 /* ---------- shopping item card ---------- */
 /* What is behind an item's ... button. Phones: a bottom sheet, in thumb reach.
    Bigger screens: a card in the middle. Same rows in both. */

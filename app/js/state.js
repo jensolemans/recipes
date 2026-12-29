@@ -2,6 +2,7 @@
 // entry with its frontmatter, times, tags and search text.
 
 import { ingredientNames, parseDuration, readFrontmatter } from './cooklang.js';
+import { builtStepPhotos } from './photos.js';
 import { fold, folderLabel, lc, prettifyFile, saved } from './util.js';
 
 export const S = {
@@ -55,6 +56,7 @@ export function makeEntry(r) {
     imageUrl: r.image ? `img/${r.image}.jpg` : (r.imageUrl || null),
     thumbUrl: r.image ? `thumb/${r.image}.jpg` : (r.imageUrl || null),
   };
+  e.stepPhotos = builtStepPhotos(r.steps); // '3.2' -> photo of step 2 of section 3 (photos.js)
   e.search = fold([e.title, e.description, e.cuisine, e.course, e.diet, tags.join(' '), ingredientNames(r.src).join(' '), folderLabel(e.folder)].join(' '));
   return e;
 }
