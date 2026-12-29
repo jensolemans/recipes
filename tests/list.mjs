@@ -2,7 +2,7 @@
 // a wide screen.
 import fs from 'fs';
 import path from 'path';
-import { t, ok, until2, untilOn, watch, newPage, signedIn, files, byName, driveRoute, fakeGis, fakeConfig, recipesJson, hashPath, PNG } from './lib.mjs';
+import { t, ok, until2, untilOn, watch, newPage, signedIn, files, byName, configJson, driveRoute, fakeGis, fakeConfig, recipesJson, hashPath, PNG } from './lib.mjs';
 
 export default async function () {
   const { BASE, RECIPES, browser } = t;
@@ -322,6 +322,24 @@ export default async function () {
     ok(!(await page.isVisible('#side')) && await page.isVisible('#tabbar'), 'narrower than 1100 px the panel gives way to the tab bar');
     const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     ok(over <= 0, `no sideways scroll at 1000 px (${over}px)`);
+    await ctx.close();
+  }
+  // a recipe on the list is renamed: the list follows
+  {
+    const ctx = await signedIn();
+    const page = await ctx.newPage();
+    watch(page);
+    const onList = () => configJson('shopping_list.json').recipes.map((r) => r.path);
+    await page.goto(`${BASE}/#/r/07%20Basics/bechamel`);
+    await page.waitForSelector('#add-list', { timeout: 15000 });
+    if (await page.getAttribute('#add-list', 'data-state') !== 'on') await page.click('#add-list');
+    await until2(page, () => onList().includes('07 Basics/bechamel'));
+    await page.goto(`${BASE}/#/edit/07%20Basics/bechamel`);
+    await page.waitForSelector('#src');
+    await page.fill('#file', 'renamed');
+    await page.click('#save');
+    await page.waitForSelector('.recipe[data-path="07 Basics/renamed"]');
+    ok(await until2(page, () => onList().includes('07 Basics/renamed') && !onList().includes('07 Basics/bechamel')), `a renamed recipe stays on the shopping list (${onList().join(', ')})`);
     await ctx.close();
   }
 }

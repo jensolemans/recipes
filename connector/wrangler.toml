@@ -14,8 +14,11 @@ ALLOWED_REDIRECT_HOSTS = "claude.ai,claude.com,localhost,127.0.0.1"
 GDRIVE_FOLDER_ID = "1TUHF9W1AaGtu1yrutdFIioNsIZvszNSd"
 PUBLIC_URL = "https://recipes-connector.recipes-connector.workers.dev"
 SITE_URL = "https://jensolemans.github.io/recipes/"
+# Where a change starts a publish (with the secret GITHUB_TOKEN).
+GITHUB_REPO = "jensolemans/recipes"
 
-# Secrets, set with `npx wrangler secret put <NAME>`: GOOGLE_CLIENT_SECRET, TOKEN_KEY.
+# Secrets, set with `npx wrangler secret put <NAME>`: GOOGLE_CLIENT_SECRET, TOKEN_KEY,
+# and optionally GITHUB_TOKEN.
 
 [[kv_namespaces]]
 binding = "AUTH"

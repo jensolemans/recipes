@@ -137,6 +137,24 @@ export default async function () {
     await page.close();
   }
 
+  // the path above a recipe, in a folder three deep
+  {
+    const page = await newPage();
+    await page.route('**/data/recipes.json', async (route) => {
+      const res = await route.fetch();
+      const data = await res.json();
+      data.recipes.find((r) => r.path === '05 Mains/Pasta/lasagna').path = '05 Mains/Pasta/Baked/lasagna';
+      data.folders.push('05 Mains/Pasta/Baked');
+      return route.fulfill({ response: res, json: data });
+    });
+    await page.goto(`${BASE}/#/r/05%20Mains/Pasta/Baked/lasagna`);
+    await page.click('.crumbs a:has-text("Baked")');
+    await page.waitForSelector('.card');
+    const place = await page.textContent('#place .place-path');
+    ok(place === 'Baked', `a folder in a subfolder opens itself, not the one above (${place})`);
+    await page.close();
+  }
+
   // 11b. ingredients by aisle, signed out, on the recipe page and in the mise en place
   {
     const page = await newPage();
@@ -198,6 +216,24 @@ export default async function () {
     ok((await page.$$('.card')).length === online, `home opens without a connection (${online} recipes)`);
     await page.evaluate(() => { location.hash = '#/r/05%20Mains/Pasta/lasagna?s=4'; });
     ok(await page.waitForSelector('.recipe .step', { timeout: 8000 }).then(() => true, () => false), 'a recipe opens and scales without a connection');
+
+    await ctx.setOffline(false);
+    await page.goto(`${BASE}/#/`);
+    await page.waitForSelector('.card img');
+    // The next release: what this one cached becomes the old version's, and a new helper takes over.
+    const kept = await page.evaluate(async () => {
+      const src = document.querySelector('.card img').src;
+      await fetch(src);
+      const old = await caches.open('recipes-old');
+      const now = await caches.open('recipes-dev');
+      for (const req of await now.keys()) await old.put(req, await now.match(req));
+      await caches.delete('recipes-dev');
+      const reg = await navigator.serviceWorker.register('sw.js?next');
+      const sw = reg.installing || reg.waiting || reg.active;
+      while (sw.state !== 'activated') await new Promise((r) => { sw.addEventListener('statechange', r, { once: true }); });
+      return { photo: Boolean(await caches.match(src)), old: await caches.has('recipes-old') };
+    });
+    ok(kept.photo && !kept.old, `a new version keeps the photos and drops the rest of the old one (${JSON.stringify(kept)})`);
     await ctx.close();
   }
 

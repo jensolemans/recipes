@@ -195,7 +195,7 @@ export function renderAccount() {
         <summary class="avatar" aria-label="Account menu">${esc((u.name || u.email || '?').charAt(0).toUpperCase())}</summary>
         <div class="menu-pop">
           <p class="menu-who">${esc(u.email || '')}</p>
-          <p class="menu-note">You see live recipes from Google Drive. Friends see changes after the next hourly update.</p>
+          <p class="menu-note">You see live recipes from Google Drive. Friends see your changes after the next update.</p>
           ${S.config.publishUrl ? `<a class="menu-item" href="${esc(S.config.publishUrl)}" target="_blank" rel="noopener">Update the friends' site now</a>` : ''}
           <button class="menu-item" data-action="refresh">Reload from Google Drive</button>
           <button class="menu-item" data-action="signout">Sign out</button>

@@ -50,7 +50,7 @@ export default async function () {
   // 10. signed in for good through the recipes Worker
   {
     const AUTH = 'https://auth.test';
-    const worker = { tokens: 0, redeems: 0, signouts: 0, pass: 'p'.repeat(43) };
+    const worker = { tokens: 0, redeems: 0, signouts: 0, publishes: 0, pass: 'p'.repeat(43) };
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
     await ctx.route('https://www.googleapis.com/**', driveRoute);
     await ctx.route('https://accounts.google.com/gsi/client', fakeGis);
@@ -67,6 +67,7 @@ export default async function () {
       // The first ask comes before Google is done.
       if (p === '/auth/redeem') return ++worker.redeems < 2 ? json({ waiting: true }, 202) : json({ pass: worker.pass, email: 'jens@example.com', name: 'Jens Olemans' });
       if (p === '/auth/token') return json({ access_token: `w${++worker.tokens}`, expires_in: 3600, email: 'jens@example.com', name: 'Jens Olemans' });
+      if (p === '/publish') { worker.publishes++; return json({ started: true }); }
       if (p === '/auth/signout') { worker.signouts++; return json({ ok: true }); }
       return route.fulfill({ status: 404 });
     });
@@ -125,6 +126,7 @@ export default async function () {
     await page.click('#choose [data-pick="photo"]');
     await page.setInputFiles('#pc-file', { name: 'dish.png', mimeType: 'image/png', buffer: PNG });
     ok(await until2(page, () => page.textContent('#toast').then((s) => s.includes('Photo saved'))), 'a picked photo is saved to Drive');
+    ok(await until2(page, () => worker.publishes === 1), 'and a publish starts, so friends see it soon');
     await page.waitForSelector('#edit-btn', { state: 'attached' });
     ok(decodeURIComponent(await page.getAttribute('.cooked a', 'href')).includes(`I just cooked my recipe ${recipePath}.cook.`), 'the end of the method asks what to change after cooking');
 

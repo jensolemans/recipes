@@ -3,14 +3,19 @@ name: Publish recipes
 # Downloads the Cooklang recipes from Google Drive, builds the recipe site
 # (app/ + data) and publishes it to GitHub Pages.
 #
-# A push to main runs the tests first and only goes live when they pass.
-# The hourly run keeps the recipes and resized photos from the last run, so
-# it only downloads and resizes what changed, and it publishes nothing when
+# Every run tests the code first and only goes live when that passes: also the
+# scheduled ones, or they would publish a push that failed its tests.
+# A run keeps the recipes and resized photos from the last one, so it only
+# downloads and resizes what changed. A scheduled run publishes nothing when
 # nothing changed.
+#
+# The Worker (connector/) starts a run after every save. The schedule is for
+# changes made elsewhere: GitHub skips most of the hourly runs, so count on
+# every 6 hours or so, sometimes 18.
 
 on:
   schedule:
-    - cron: "7 * * * *" # every hour
+    - cron: "7 * * * *" # asks for every hour, see above
     - cron: "37 3 * * 1" # weekly, also keeps the schedule alive
   workflow_dispatch: # "Run workflow" button for an instant update
   push:
@@ -25,15 +30,12 @@ concurrency:
 
 jobs:
   test:
-    if: github.event_name == 'push'
     permissions:
       contents: read
     uses: ./.github/workflows/test.yml
 
   build:
     needs: test
-    # Runs when the tests passed, or when there were none to run (the hourly update).
-    if: ${{ !cancelled() && (needs.test.result == 'success' || needs.test.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -110,7 +112,7 @@ jobs:
         uses: actions/configure-pages@v6
 
       # The live site's version.txt is a fingerprint of everything but the
-      # build time. The hourly run stops here when it matches.
+      # build time. A scheduled run stops here when it matches.
       - name: Anything new?
         id: changed
         run: |
@@ -129,7 +131,7 @@ jobs:
 
   deploy:
     needs: build
-    if: ${{ !cancelled() && needs.build.outputs.changed == 'true' }}
+    if: needs.build.outputs.changed == 'true'
     runs-on: ubuntu-latest
     permissions:
       pages: write
@@ -147,7 +149,7 @@ jobs:
     if: github.event.schedule == '37 3 * * 1'
     runs-on: ubuntu-latest
     permissions:
-      actions: write # lets it stop GitHub pausing the hourly run
+      actions: write # lets it stop GitHub pausing the schedule
     steps:
       # Pinned to a commit (v1.2.1): a third-party action that can change workflows.
       - uses: liskin/gh-workflow-keepalive@f72ff1a1336129f29bf0166c0fd0ca6cf1bcb38c

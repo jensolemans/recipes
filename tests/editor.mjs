@@ -103,6 +103,46 @@ export default async function () {
     await ctx.close();
   }
 
+  // 5b. the photo does not upload: saving again picks up where it stopped
+  {
+    const ctx = await signedIn();
+    let broken = true;
+    await ctx.route('**/upload/drive/v3/files**', (route) => {
+      const photo = route.request().headers()['content-type'] === 'image/jpeg' || route.request().postDataBuffer().includes('image/jpeg');
+      if (broken && photo) return route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":{"message":"No luck"}}' });
+      return route.fallback();
+    });
+    const page = await ctx.newPage();
+    watch(page);
+    const drinks = byName('ROOT', '10 Drinks').id;
+    const inDrive = () => [...files.values()].filter((f) => f.parents.includes(drinks) && !f.trashed && /fizz/.test(f.name)).map((f) => f.name).sort().join(' ');
+    const saveTwice = async (path) => {
+      await page.setInputFiles('#photo', { name: 'photo.png', mimeType: 'image/png', buffer: PNG });
+      await page.waitForSelector('#photo-thumb img');
+      await page.waitForFunction(() => document.querySelector('#save-state').textContent === 'Unsaved changes');
+      broken = true;
+      await page.click('#save');
+      await until2(page, () => page.textContent('#toast').then((s) => s.includes('No luck')));
+      broken = false;
+      await page.click('#save');
+      return page.waitForSelector(`.recipe[data-path="${path}"]`, { timeout: 4000 }).then(() => true, () => false);
+    };
+
+    await page.goto(`${BASE}/#/new`);
+    await page.waitForSelector('#src', { timeout: 15000 });
+    await page.selectOption('#folder', '10 Drinks');
+    await page.fill('#src', '---\ntitle: Fizz\nservings: 2\n---\n\nPour @soda{90%ml}.\n');
+    await page.waitForFunction(() => document.querySelector('#file').value === 'fizz');
+    ok(await saveTwice('10 Drinks/fizz') && inDrive() === 'fizz.cook fizz.jpg', `a new recipe is in Drive once after its photo failed (${inDrive()})`);
+
+    await page.goto(`${BASE}/#/edit/10%20Drinks/fizz`);
+    await page.waitForSelector('#src');
+    await page.fill('#src', (await page.inputValue('#src')).replace('90%ml', '95%ml'));
+    await page.fill('#file', 'fizz_two');
+    ok(await saveTwice('10 Drinks/fizz_two') && inDrive() === 'fizz_two.cook fizz_two.jpg', `an edit with a new name saves again without a false conflict (${inDrive()})`);
+    await ctx.close();
+  }
+
   // 11. a new recipe from Claude's reply, with a pasted or linked photo
   {
     const ctx = await signedIn({ viewport: { width: 1280, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] });
