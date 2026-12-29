@@ -177,14 +177,16 @@ export default async function () {
     ok(await until(() => !listJson().recipes.length && !listJson().items.length, 'clear all'), 'Clear shopping list empties it');
     await page.waitForSelector('.shop-empty');
 
-    // phone: the servings on one line, the add button a round basket beside
-    // cook mode under it, the editor hides the bar
+    // phone: the servings on one line, the add button a round basket
+    // beside ⋯, Start cooking pinned above the tab bar, the editor hides the bar
     await page.goto(`${BASE}/#/r/01%20Breakfast/crepes`);
     await page.waitForSelector('#add-list');
     const add = await page.$eval('#add-list', (b) => b.getBoundingClientRect().toJSON());
     const cook = await page.$eval('#cook-btn', (s) => s.getBoundingClientRect().toJSON());
     const more = await page.$eval('.recipe-more', (s) => s.getBoundingClientRect().toJSON());
-    ok(add.width < 60 && Math.abs(add.top - cook.top) < 10 && Math.abs(more.top - cook.top) < 10, 'on a recipe, Add to shopping list is a basket in the row with cook mode and ⋯');
+    const bar = await page.$eval('#tabbar', (s) => s.getBoundingClientRect().toJSON());
+    ok(add.width < 60 && Math.abs(add.top - more.top) < 10, 'on a recipe, Add to shopping list is a basket in the row with ⋯');
+    ok(cook.width > 300 && cook.bottom <= bar.top && bar.top - cook.bottom < 24, 'Start cooking is pinned just above the tab bar');
     ok(await page.$eval('#tabbar .tab[aria-current]', (t) => t.textContent.trim()) === 'Recipes', 'Recipes is selected on a recipe');
     if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/tabbar-recipe.png` });
     await page.emulateMedia({ colorScheme: 'dark' });

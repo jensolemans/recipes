@@ -97,10 +97,20 @@ export default async function () {
     ok(await page.$('#choose a[href="#/new"]'), 'New offers a blank recipe in the editor');
     await page.keyboard.press('Escape');
     await page.click('a.card');
-    await page.waitForSelector('#edit-btn');
+    // Edit is in the row, or under ⋯ when the row is too narrow for it.
+    // The row fits itself just after it is drawn, and is drawn again once Drive is read.
+    const clickEdit = async () => {
+      await page.waitForSelector('#add-list', { state: 'attached' });
+      await page.evaluate(() => new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); }));
+      if (await page.isVisible('#edit-btn')) await page.click('#edit-btn');
+      else { await page.click('.recipe-more summary'); await page.click('.recipe-more [data-for="edit-btn"]'); }
+    };
+    await page.waitForSelector('#edit-btn', { state: 'attached' });
     const recipePath = decodeURIComponent(await page.evaluate(() => location.hash)).replace(/^#\/r\//, '').replace(/\?.*$/, '');
-    await page.click('#edit-btn');
+    await clickEdit();
     await page.waitForSelector('#choose[open]');
+    const gap = await page.evaluate(() => document.querySelector('#choose').getBoundingClientRect().top - document.querySelector('#action-btns').getBoundingClientRect().bottom);
+    ok(Math.abs(gap) < 24, `the Edit popup opens by the buttons, also from under ⋯ (${Math.round(gap)}px)`);
     ok(decodeURIComponent(await page.getAttribute('#choose [data-pick="claude"]', 'href')) === `https://claude.ai/new?q=Change my recipe ${recipePath}.cook: `, 'Edit offers Claude with the recipe path');
     // Change photo asks where the photo is in the same popup.
     await page.click('#choose [data-pick="photo"]');
@@ -111,11 +121,11 @@ export default async function () {
     await page.click('#choose [data-photo="link"]');
     await page.waitForSelector('#modal[open] #ask-text');
     await page.click('#modal [value="cancel"]');
-    await page.click('#edit-btn');
+    await clickEdit();
     await page.click('#choose [data-pick="photo"]');
     await page.setInputFiles('#pc-file', { name: 'dish.png', mimeType: 'image/png', buffer: PNG });
     ok(await until2(page, () => page.textContent('#toast').then((s) => s.includes('Photo saved'))), 'a picked photo is saved to Drive');
-    await page.waitForSelector('#edit-btn');
+    await page.waitForSelector('#edit-btn', { state: 'attached' });
     ok(decodeURIComponent(await page.getAttribute('.cooked a', 'href')).includes(`I just cooked my recipe ${recipePath}.cook.`), 'the end of the method asks what to change after cooking');
 
     // Finishing cook mode asks what to improve, with Just finish first.
@@ -127,9 +137,9 @@ export default async function () {
     await page.click('#choose [data-pick="done"]');
     await page.waitForFunction(() => location.hash.startsWith('#/r/'));
     ok(!(await page.isVisible('#choose')), 'Just finish goes back to the recipe');
-    await page.waitForSelector('#edit-btn');
+    await page.waitForSelector('#edit-btn', { state: 'attached' });
     await page.context().setOffline(true);
-    await page.click('#edit-btn');
+    await clickEdit();
     await page.waitForSelector('#choose[open]');
     ok((await page.textContent('#choose .is-off')).includes("You're offline") && !(await page.$('#choose [data-pick="claude"]')), 'offline, Edit says why Claude is out');
     await page.click(`#choose a[href="#/edit/${recipePath.split('/').map(encodeURIComponent).join('/')}"]`);

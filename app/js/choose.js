@@ -96,7 +96,9 @@ function show(dlg, anchor, pop) {
   dlg.showModal();
   if (!pop) return;
   // Under the button, or above it when there is no room below.
-  const r = anchor.getBoundingClientRect();
+  // A button that sits under ⋯ is hidden itself: then by ⋯.
+  const by = anchor.getClientRects().length ? anchor : $('.recipe-more') || anchor;
+  const r = by.getBoundingClientRect();
   const w = dlg.offsetWidth, h = dlg.offsetHeight;
   const left = Math.max(16, Math.min(r.right - w, innerWidth - w - 16));
   const top = r.bottom + 8 + h > innerHeight - 8 ? Math.max(8, r.top - 8 - h) : r.bottom + 8;

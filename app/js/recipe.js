@@ -325,7 +325,7 @@ export async function showRecipe(rawPath, params) {
           <div class="recipe-actions">
             <div class="scaler" id="scaler"></div>
             <div class="action-btns" id="action-btns">
-              <a class="btn btn-primary icon-btn" id="cook-btn" href="#/cook/${encPath(path)}" title="Cook mode" aria-label="Cook mode">${CHEF_ICON}</a>
+              <a class="btn btn-primary" id="cook-btn" href="#/cook/${encPath(path)}">${CHEF_ICON}Start cooking</a>
               ${S.shop && S.live === 'on' ? `<button class="btn btn-quiet icon-btn" id="add-list" title="Add to shopping list" aria-label="Add to shopping list">${BASKET_ICON}</button>` : ''}
               ${canPlan() ? `<button class="btn btn-quiet icon-btn" id="save-btn" title="Save" aria-label="Save">${BOOKMARK_ICON}</button>` : ''}
               ${owner ? `<a class="btn btn-quiet icon-btn" id="edit-btn" ${claudeLink(path)} title="Edit" aria-label="Edit">${PEN_ICON}</a>` : ''}
@@ -541,7 +541,8 @@ export function cookSteps(recipe) {
 
 /**
  * Keeps the action buttons on one row: the last ones that do not fit go
- * under ⋯, which only shows when something is in it.
+ * under ⋯, which only shows when something is in it. Start cooking always
+ * stays (on phones it is pinned at the bottom instead, see recipe.css).
  */
 function fitActions() {
   const row = $('#action-btns');
@@ -551,8 +552,7 @@ function fitActions() {
     if (!row.isConnected) { ro.disconnect(); return; }
     btns.forEach((b) => b.classList.remove('is-over'));
     more.classList.add('is-over');
-    // Cook mode always stays.
-    for (let i = btns.length - 1; i > 0 && row.scrollWidth > row.clientWidth; i--) {
+    for (let i = btns.length - 1; i >= 0 && row.scrollWidth > row.clientWidth; i--) {
       btns[i].classList.add('is-over');
       more.classList.remove('is-over');
     }
