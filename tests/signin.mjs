@@ -98,7 +98,10 @@ export default async function () {
     await page.keyboard.press('Escape');
     await page.click('a.card');
     // Edit is in the row, or under ⋯ when the row is too narrow for it.
+    // The row fits itself just after it is drawn, and is drawn again once Drive is read.
     const clickEdit = async () => {
+      await page.waitForSelector('#add-list', { state: 'attached' });
+      await page.evaluate(() => new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); }));
       if (await page.isVisible('#edit-btn')) await page.click('#edit-btn');
       else { await page.click('.recipe-more summary'); await page.click('.recipe-more [data-for="edit-btn"]'); }
     };
