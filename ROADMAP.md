@@ -139,11 +139,10 @@ Mostly front end, quick wins, used every week.
   recipe with Cooklang's step numbers (`spanakopita.3.2.jpg`: section 3,
   step 2). Added under Edit, Step photos; they follow their step when the
   recipe is edited, moved or deleted in the app. *Mela, Mealie, Crouton.*
-- [ ] **Step photos through Claude.** `save_recipe` and `move_recipe` in the
-  connector keep step photos with their step (today an edit through Claude
-  that adds or removes a step leaves them on the old number), `set_photo`
-  takes a step, and an import brings in the step photos of the recipe page
-  when it lists them per step.
+- [x] **Step photos through Claude.** `save_recipe` and `move_recipe` in the
+  connector keep step photos with their step, `set_photo` adds, replaces or
+  removes one, and an import brings in the step photos of the recipe page
+  when it lists them per step (`page_photos`).
 - [ ] **Plan V2.** A better meal plan, modelled on "Mijn Maaltijdplanner" in
   the Albert Heijn app: a cooking calendar for recipes, products and notes,
   planned straight from the recipe page, with the ingredients put on the

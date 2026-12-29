@@ -1,6 +1,7 @@
-// The dish photo for a recipe (set_photo), on the phone, the web and the
+// The photos for a recipe (set_photo): the dish photo, on the phone, the web and the
 // laptop alike: from a recipe page (its recipe data, then og:image / twitter:image) or a
-// direct image link, the largest candidate, saved as a JPEG of at most
+// direct image link, the largest candidate, or a step photo from an image
+// link. Saved as a JPEG of at most
 // 1600 px on its longest side and under 1 MB. The resizing runs on
 // Cloudflare's Images binding: the Worker itself has too little CPU time.
 
@@ -20,7 +21,7 @@ const fail = (message) => Object.assign(new Error(message), { user: true });
  * Finds and downloads the photo. Returns { bytes, source, width, height }
  * in the house format.
  */
-export async function getPhoto(env, url) {
+export async function getPhoto(env, url, { imageOnly = false } = {}) {
   let u;
   try { u = new URL(url); } catch { throw fail(`"${url}" is not a web address.`); }
   if (!/^https?:$/.test(u.protocol)) throw fail('Only http and https addresses work.');
@@ -28,6 +29,8 @@ export async function getPhoto(env, url) {
   let best;
   if (first.type.startsWith('image/')) {
     best = { ...first, ...(await info(env, first.bytes)), source: u.href };
+  } else if (imageOnly) {
+    throw fail('That address is a page, not an image. For a step, give the address of the image itself; page_photos lists the step photos of a recipe page.');
   } else {
     const page = new TextDecoder().decode(first.bytes);
     const candidates = photosInPage(page).map((p) => { try { return new URL(p, first.url).href; } catch { return null; } }).filter(Boolean);
@@ -102,11 +105,7 @@ const stream = (bytes) => new Response(bytes).body;
 /** Candidate photo addresses: the recipe data first, then the share image. */
 export function photosInPage(page) {
   const found = [];
-  for (const m of page.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
-    let data;
-    try { data = JSON.parse(unescapeHtml(m[1].trim())); } catch { continue; }
-    for (const node of recipeNodes(data)) found.push(...imageUrls(node.image));
-  }
+  for (const node of recipesInPage(page)) found.push(...imageUrls(node.image));
   for (const prop of ['og:image', 'twitter:image']) {
     const m = page.match(new RegExp(`<meta[^>]+(?:property|name)=["']${prop}["'][^>]*content=["']([^"']+)`, 'i'))
       || page.match(new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]*(?:property|name)=["']${prop}["']`, 'i'));
@@ -118,6 +117,45 @@ export function photosInPage(page) {
     const bare = /[?&](resize|fit|w|h|width|height)=/.test(u) ? u.replace(/\?.*$/, '') : null;
     for (const c of [bare, u]) if (c && !out.includes(c)) out.push(c);
   }
+  return out;
+}
+
+function* recipesInPage(page) {
+  for (const m of page.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+    let data;
+    try { data = JSON.parse(unescapeHtml(m[1].trim())); } catch { continue; }
+    yield* recipeNodes(data);
+  }
+}
+
+/**
+ * The steps of a recipe page with the photo of each, from its recipe data.
+ * Returns [{ section, text, image }]; image is '' for a step without one.
+ */
+export async function pageSteps(url) {
+  let u;
+  try { u = new URL(url); } catch { throw fail(`"${url}" is not a web address.`); }
+  if (!/^https?:$/.test(u.protocol)) throw fail('Only http and https addresses work.');
+  const got = await download(u.href);
+  if (got.type.startsWith('image/')) throw fail('That is an image, not a recipe page. Use set_photo with it.');
+  const out = [];
+  const walk = (v, section) => {
+    if (Array.isArray(v)) { for (const x of v) walk(x, section); return; }
+    if (typeof v === 'string') { out.push({ section, text: v, image: '' }); return; }
+    if (!v || typeof v !== 'object') return;
+    if (v['@type'] === 'HowToSection') { walk(v.itemListElement, String(v.name || '')); return; }
+    const text = v.text || v.name || '';
+    const [img] = imageUrls(v.image);
+    let image = '';
+    try { if (img) image = new URL(img, got.url).href; } catch { /* no address */ }
+    if (text || image) out.push({ section, text: String(text), image });
+    else walk(v.itemListElement, section);
+  };
+  for (const node of recipesInPage(new TextDecoder().decode(got.bytes))) {
+    walk(node.recipeInstructions, '');
+    if (out.length) break; // pages often repeat the recipe
+  }
+  for (const x of out) x.text = x.text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
   return out;
 }
 

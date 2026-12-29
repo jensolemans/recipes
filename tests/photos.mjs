@@ -18,7 +18,7 @@ export default async function () {
     const page = await newPage();
     await page.goto(`${BASE}/#/`);
     const r = await page.evaluate(async () => {
-      const { followSteps, stepPhotoFiles } = await import('./js/photos.js');
+      const { followSteps, stepPhotoFiles } = await import('./js/steps.js');
       const list = (secs) => { let flat = 0; return secs.flatMap((x, i) => x.map((text, k) => ({ s: i + 1, n: k + 1, flat: ++flat, section: '', text }))); };
       const run = (keys, a, b) => {
         const { keep, lost } = followSteps({ stepPhotos: Object.fromEntries(keys.map((k) => [k, {}])) }, list(a), list(b));

@@ -61,7 +61,7 @@ ok(m.result?.protocolVersion === '2025-06-18' && m.result.instructions.includes(
 r = await fetch(`${W}/mcp`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok.access_token}` }, body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) });
 ok(r.status === 202, 'notifications get 202');
 m = await call('tools/list');
-ok(m.result?.tools.map((t) => t.name).join() === 'list_folders,find_recipes,read_recipe,save_recipe,move_recipe,set_photo', 'six tools');
+ok(m.result?.tools.map((t) => t.name).join() === 'list_folders,find_recipes,read_recipe,save_recipe,move_recipe,set_photo,page_photos', 'seven tools');
 let t = text(await call('tools/call', { name: 'list_folders', arguments: {} }));
 ok(t.includes('05 Mains/  (1 recipe)') && t.includes('  Curry/  (1 recipe)') && t.includes('main: 05 Mains') && !t.includes('tools/  (') && !t.includes('Other'), 'list_folders: tree, counts, course map', t);
 t = text(await call('tools/call', { name: 'find_recipes', arguments: {} }));
@@ -144,6 +144,59 @@ t = await photo({ path: '05 Mains/Curry/dal_tadka', url: `${SITE}/blocked.html`,
 ok(t.includes('403') && t.includes('Paste photo'), 'a blocked site says so', t);
 t = await photo({ path: '05 Mains/Curry/dal_tadka', url: 'file:///etc/passwd', replace: true });
 ok(t.includes('Only http'), 'only web addresses', t);
+
+// ---- step photos
+const readR = async (path) => text(await call('tools/call', { name: 'read_recipe', arguments: { path } }));
+const versionOf = async (path) => (await readR(path)).match(/Version: (\S+)/)[1];
+const live = async () => (await drv()).filter((f) => !f.trashed && /^dal_(tadka|new)\..*jpg$/.test(f.name)).map((f) => f.name).sort().join(' ');
+const { stepsOf } = await import('../src/steps.js');
+const DT = '05 Mains/Curry/dal_tadka';
+const now = (await drv()).find((f) => f.name === 'dal_tadka.cook').body;
+const st = stepsOf(now);
+t = text(await call('tools/call', { name: 'page_photos', arguments: { url: `${SITE}/steps.html` } }));
+ok(t.includes('1. (Dough) Knead the dough .\n   no photo') && t.includes('2. (Dough) Roll it out.\n   http://localhost:8799/site/small.jpg') && t.includes('3. Bake.\n   http://localhost:8799/site/tall.png'), 'page_photos lists the steps with their photos', t);
+t = text(await call('tools/call', { name: 'page_photos', arguments: { url: `${SITE}/recipe.html` } }));
+ok(t.includes('no photos per step'), 'page_photos on a page without them says so', t);
+t = await photo({ path: DT, step: '9.9', url: `${SITE}/small.jpg` });
+ok(t.includes('has no step 9.9') && t.includes(`- ${st[0].s}.${st[0].n}`), 'an unknown step lists the steps', t);
+t = await photo({ path: DT, step: '1.1', url: `${SITE}/steps.html` });
+ok(t.includes('page, not an image'), 'a step photo needs the image itself', t);
+const [a, b] = [st[0], st[1]].map((x) => `${x.s}.${x.n}`);
+t = await photo({ path: DT, step: a, url: `${SITE}/small.jpg` });
+img = await meta(`dal_tadka.${a}.jpg`);
+ok(t.includes(`step ${a}`) && t.includes(st[0].text.slice(0, 40)) && img?.width === 600 && img.f.parents[0] === 'F5C', 'set_photo with a step saves it, and quotes the step', t);
+await photo({ path: DT, step: b, url: `${SITE}/tall.png` });
+t = await photo({ path: DT, step: b, url: `${SITE}/small.jpg` });
+ok(t.includes('already has a photo'), 'asks before replacing a step photo', t);
+t = await photo({ path: DT, step: b, url: `${SITE}/small.jpg`, replace: true });
+ok((await meta(`dal_tadka.${b}.jpg`))?.width === 600 && (await live()).split(' ').length === 3, 'replace keeps one photo per step', `${t} ${await live()}`);
+t = await readR(DT);
+ok(t.includes(`Step photos:\n- ${a}`) && t.includes(`- ${b}`) && t.includes('Photo: dal_tadka.jpg'), 'read_recipe lists the step photos', t.slice(0, 500));
+
+// A new first step: both photos move one on.
+const idOf = async (name) => (await drv()).find((f) => !f.trashed && f.name === name)?.id;
+const [ia, ib] = [await idOf(`dal_tadka.${a}.jpg`), await idOf(`dal_tadka.${b}.jpg`)];
+const paras = now.split('\n\n');
+const firstLine = now.replace(/^---[\s\S]*?\n---\n+/, '').split('\n\n').find((p) => !p.startsWith('=') && !p.startsWith('>') && !p.startsWith('--')).split('\n').at(-1);
+const more = now.replace(firstLine, `Set everything out.\n\n${firstLine}`);
+const after = stepsOf(more);
+const [na, nb] = [st[0], st[1]].map((x) => { const y = after.find((z) => z.text === x.text); return `${y.s}.${y.n}`; });
+t = await save({ path: DT, text: more, version: await versionOf(DT) });
+ok(na !== a && t.includes('moved along') && await idOf(`dal_tadka.${na}.jpg`) === ia && await idOf(`dal_tadka.${nb}.jpg`) === ib && (await live()).split(' ').length === 3, 'save_recipe keeps step photos with their step', `${t} ${await live()}`);
+const without = more.replace(`${firstLine}\n\n`, '');
+t = await save({ path: DT, text: without, version: await versionOf(DT) });
+ok(paras.length > 2 && t.startsWith('Not saved.') && t.includes('drop_step_photos') && (await drv()).find((f) => f.name === 'dal_tadka.cook').body === more, 'a step with a photo that is gone: not saved, asks first', t);
+t = await save({ path: DT, text: without, version: await versionOf(DT), drop_step_photos: true });
+ok(t.includes('trash') && (await drv()).find((f) => f.id === ia).trashed && !(await drv()).find((f) => f.id === ib).trashed, 'with drop_step_photos the photo goes to the trash', t);
+
+t = await move({ path: DT, to: '05 Mains/dal_new' });
+let step = (await drv()).find((f) => f.id === ib);
+ok(t.includes('1 moved along') && /^dal_new\.\d+\.\d+\.jpg$/.test(step.name) && step.parents[0] === 'F5', 'move_recipe takes the step photos along', `${t} ${step.name}`);
+const last = step.name.match(/\.(\d+\.\d+)\./)[1];
+t = await photo({ path: 'dal_new', step: last, remove: true });
+ok(t.includes('trash') && (await live()) === 'dal_new.jpg', 'remove takes one step photo away, not the dish photo', `${t} ${await live()}`);
+t = await photo({ path: 'dal_new', remove: true });
+ok(t.includes('Only step photos') && (await live()) === 'dal_new.jpg', 'the dish photo cannot be removed', t);
 
 const ref = await fetch(as.token_endpoint, form({ grant_type: 'refresh_token', refresh_token: tok.refresh_token, client_id: c.reg.client_id })).then((x) => x.json());
 ok(ref.access_token && ref.access_token !== tok.access_token, 'Claude renews its own token', JSON.stringify(ref));

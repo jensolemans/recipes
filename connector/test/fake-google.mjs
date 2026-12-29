@@ -70,6 +70,7 @@ async function drive(req, res, u) {
     const f = files.find((x) => x.id === m[1]);
     const meta = JSON.parse(await read(req) || '{}');
     if (meta.name) f.name = meta.name;
+    if (meta.trashed) f.trashed = true;
     const add = u.searchParams.get('addParents'), rem = u.searchParams.get('removeParents');
     if (add) f.parents = f.parents.filter((p) => p !== rem).concat(add);
     return res.end(JSON.stringify(pub(f)));
@@ -79,7 +80,7 @@ async function drive(req, res, u) {
   const parents = [...q.matchAll(/'([^']+)' in parents/g)].map((x) => x[1]);
   const words = [...q.matchAll(/fullText contains '([^']+)'/g)].map((x) => x[1].toLowerCase());
   const name = q.match(/name = '([^']+)'/)?.[1];
-  let out = files;
+  let out = files.filter((f) => !f.trashed);
   if (/mimeType = '/.test(q)) out = out.filter((f) => f.mimeType === FOLDER);
   if (/mimeType != '/.test(q)) out = out.filter((f) => f.mimeType !== FOLDER);
   if (parents.length) out = out.filter((f) => f.parents.some((p) => parents.includes(p)));
@@ -98,6 +99,9 @@ function site(req, res, u) {
   switch (u.pathname) {
     case '/site/recipe.html': return send('text/html', page([{ '@type': 'ImageObject', url: '/site/small.jpg' }, 'http://localhost:8799/site/big.jpg?w=300']));
     case '/site/og.html': return send('text/html', page([], '/site/tall.png'));
+    case '/site/steps.html': return send('text/html', `<script type="application/ld+json">${JSON.stringify({ '@type': 'Recipe', name: 'Rolls', image: '/site/big.jpg', recipeInstructions: [
+      { '@type': 'HowToSection', name: 'Dough', itemListElement: [{ '@type': 'HowToStep', text: 'Knead the <b>dough</b>.' }, { '@type': 'HowToStep', text: 'Roll it out.', image: '/site/small.jpg' }] },
+      { '@type': 'HowToStep', text: 'Bake.', image: { '@type': 'ImageObject', url: 'http://localhost:8799/site/tall.png' } }] })}</script>`);
     case '/site/none.html': return send('text/html', '<html><body>No photo here</body></html>');
     case '/site/blocked.html': return send('text/html', 'no', 403);
     case '/site/big.jpg': return u.search ? send('image/jpeg', fs.readFileSync(new URL('small.jpg', SITE))) : send('image/jpeg', fs.readFileSync(new URL('big.jpg', SITE)));

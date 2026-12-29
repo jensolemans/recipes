@@ -1,35 +1,18 @@
-// Step photos: photos that belong to one step of a recipe. They are files
-// next to the recipe, named the way the Cooklang apps do: <file>.S.N.jpg is
-// step N of section S, both from 1. <file>.N.jpg, step N counted over the
-// whole recipe, is read too. Holds which photo goes with which step, loading
-// them from Drive, following steps through an edit, and the full-screen view.
+// Step photos on the page: loading them from the build or from Drive, the
+// photo beside its step, and the full-screen view. How they are named and how
+// they follow their step is in steps.js.
 
 import { fmtQuantity } from './cooklang.js';
 import * as drive from './drive.js';
 import { CLOSE_ICON } from './icons.js';
+import { photoKey } from './steps.js';
 import { $, $$, esc } from './util.js';
 
 /**
  * A step photo. `url` is null while it still has to come from Drive.
  * @typedef {{ url: string | null, thumb: string | null, md5: string, file?: any, loading?: Promise<void> }} StepPhoto
- * @typedef {{ s: number, n: number, flat: number, section: string, text: string }} Step
+ * @typedef {import('./steps.js').Step} Step
  */
-
-const NAME = /^(.+?)\.([1-9]\d*(?:\.[1-9]\d*)?)\.(jpe?g|png|webp)$/i;
-
-/** The step photos in a Drive listing: recipe path -> { '3.2': file }. */
-export function stepPhotoFiles(files) {
-  const out = new Map();
-  for (const [p, f] of files) {
-    const m = p.match(NAME);
-    // Only next to a recipe with that name, so other files are left alone.
-    if (!m || !files.has(`${m[1]}.cook`)) continue;
-    if (!out.has(m[1])) out.set(m[1], {});
-    const at = out.get(m[1]);
-    if (!at[m[2]] || /^jpe?g$/i.test(m[3])) at[m[2]] = f;
-  }
-  return out;
-}
 
 /** The step photos in the built index: { '3.2': [photo id, md5] }. */
 export function builtStepPhotos(steps) {
@@ -44,9 +27,6 @@ export function useStepFiles(e, found = {}, before = e.stepPhotos) {
     return [k, { url: same?.url || null, thumb: same?.thumb || null, md5: file.md5Checksum, file }];
   }));
 }
-
-/** Which photo goes with a step: its key, or null. */
-export const photoKey = (e, { s, n, flat }) => [`${s}.${n}`, String(flat)].find((k) => e.stepPhotos?.[k]) || null;
 
 /** Every step in order with its place and its plain text. */
 export function stepList(recipe) {
@@ -66,78 +46,6 @@ export function stepList(recipe) {
     }
   });
   return out;
-}
-
-const words = (text) => new Set(text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []);
-/** How much two steps have in common, from 0 to 1. */
-function alike(a, b) {
-  if (!a.size || !b.size) return 0;
-  let both = 0;
-  for (const w of a) if (b.has(w)) both++;
-  return (2 * both) / (a.size + b.size);
-}
-
-/**
- * Which step each old step became after an edit: the same text first, then
- * the most alike, then the same place when no step was added or removed.
- * Steps that are gone are not in it.
- * @param {Step[]} before @param {Step[]} after @returns {Map<Step, Step>}
- */
-export function matchSteps(before, after) {
-  const to = new Map();
-  const taken = new Set();
-  const pair = (a, b) => { to.set(a, b); taken.add(b); };
-  const near = (a, list) => list.sort((x, y) => Math.abs(x.flat - a.flat) - Math.abs(y.flat - a.flat))[0];
-  for (const a of before) {
-    const b = near(a, after.filter((x) => !taken.has(x) && x.text === a.text));
-    if (b) pair(a, b);
-  }
-  const wa = new Map(before.map((x) => [x, words(x.text)]));
-  const wb = new Map(after.map((x) => [x, words(x.text)]));
-  const pairs = [];
-  for (const a of before) {
-    if (to.has(a)) continue;
-    for (const b of after) {
-      if (taken.has(b)) continue;
-      const score = alike(wa.get(a), wb.get(b));
-      if (score >= 0.5) pairs.push({ a, b, score, off: Math.abs(a.flat - b.flat) });
-    }
-  }
-  pairs.sort((x, y) => y.score - x.score || x.off - y.off);
-  for (const { a, b } of pairs) if (!to.has(a) && !taken.has(b)) pair(a, b);
-  if (before.length === after.length) {
-    for (const a of before) {
-      const b = after[a.flat - 1];
-      if (!to.has(a) && !taken.has(b)) pair(a, b);
-    }
-  }
-  return to;
-}
-
-/**
- * What an edit does to the step photos: `keep` is [old key, new key] for
- * every photo that stays, `lost` the ones whose step is gone. A photo that
- * was on no step at all stays as it is, unless another one needs its place.
- * @param {Step[]} before @param {Step[]} after
- */
-export function followSteps(e, before, after) {
-  const to = matchSteps(before, after);
-  const keep = [], lost = [];
-  const placed = new Set();
-  const loose = new Set(Object.keys(e.stepPhotos || {}));
-  for (const a of before) {
-    const key = photoKey(e, a);
-    if (!key) continue;
-    loose.delete(key);
-    const b = to.get(a);
-    if (!b) { lost.push({ key, step: a }); continue; }
-    // A photo that does not move keeps its name, also the short form.
-    const next = b.s === a.s && b.n === a.n && b.flat === a.flat ? key : `${b.s}.${b.n}`;
-    keep.push([key, next]);
-    placed.add(next);
-  }
-  for (const key of loose) placed.has(key) ? lost.push({ key, step: null }) : keep.push([key, key]);
-  return { keep, lost };
 }
 
 // ---------- on the page ----------
@@ -221,7 +129,7 @@ export function openPhoto(url, caption) {
   const toggle = (cx, cy) => { dlg.classList.add('is-easing'); zoomAt(z > 1 ? 1 : 2.5, cx, cy); };
 
   const down = new Map(); // finger or mouse -> where it is
-  let moved = 0, lastTap = 0, fingers = 0;
+  let moved = 0, lastTap = -Infinity, fingers = 0;
   box.onpointerdown = (ev) => {
     if (ev.button) return;
     if (!down.size) { moved = 0; fingers = 0; }
@@ -246,7 +154,7 @@ export function openPhoto(url, caption) {
   box.onpointerup = box.onpointercancel = (ev) => {
     if (!down.delete(ev.pointerId) || down.size || ev.type !== 'pointerup' || moved > 10 || fingers > 1) return;
     if (ev.pointerType === 'mouse') { toggle(ev.clientX, ev.clientY); return; }
-    if (ev.timeStamp - lastTap < 350) { lastTap = 0; toggle(ev.clientX, ev.clientY); } else lastTap = ev.timeStamp;
+    if (ev.timeStamp - lastTap < 350) { lastTap = -Infinity; toggle(ev.clientX, ev.clientY); } else lastTap = ev.timeStamp;
   };
   box.onwheel = (ev) => {
     ev.preventDefault();

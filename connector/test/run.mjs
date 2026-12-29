@@ -1,7 +1,8 @@
 // Runs the connector tests: `npm test` in connector/.
 // Starts the fake Google, Drive and recipe site (fake-google.mjs) and the
 // Worker itself with `wrangler dev`, pointed at the fakes, with empty storage.
-// Then runs signin.test.mjs and connector.test.mjs, and stops everything
+// Then runs steps.test.mjs (needs neither), signin.test.mjs and
+// connector.test.mjs, and stops everything
 // again, child processes included (on Windows, workerd outlives a plain kill).
 // Never touches the real Drive folder. It reads tools/cooklint.py, the house
 // style, from the synced folder (recipesDir in local.json) when there is one,
@@ -114,7 +115,7 @@ try {
   }
 
   const results = [];
-  for (const file of ['signin.test.mjs', 'connector.test.mjs']) {
+  for (const file of ['steps.test.mjs', 'signin.test.mjs', 'connector.test.mjs']) {
     console.log(`\n# ${file}`);
     await fetch(`${FAKE}/reset`);
     results.push(await runTest(file));

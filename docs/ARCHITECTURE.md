@@ -39,7 +39,8 @@ earlier ones; `responsive.css` and `print.css` come last). The modules are in
 | `lazy.js` | Loaders for the views that load on first use |
 | `choose.js` | New and Edit: Ask Claude or the editor |
 | `live.js` | Signed in: recipes and photos live from Drive |
-| `photos.js` | Step photos: which step they go with, following edits, the full-screen view |
+| `steps.js` | Step photos: which step they go with, following edits; shared with the connector |
+| `photos.js` | Step photos on the page and the full-screen view |
 | `home.js` | Home: search, sort, cards, the folder button and filter bar |
 | `recipe.js` | The recipe page and the ingredient helpers others share |
 | `share.js` | Share sheet and QR card (lazy) |
@@ -111,7 +112,7 @@ chapters that use ingredients are listed per chapter under its name
 An ingredient used twice in one chapter is added up there; one used in two
 chapters shows in both. "By aisle" stays one merged list.
 
-### Step photos (`photos.js`, `editor.js`)
+### Step photos (`steps.js`, `photos.js`, `editor.js`)
 
 A step can have one photo: how to fold, roll or assemble. It is a file next
 to the recipe, named the way the Cooklang apps do, and nothing changes in the
@@ -132,8 +133,9 @@ frame to add, change or remove its photo. A photo goes by its step's number,
 so when the editor saves, `followSteps` finds where each step went (same text,
 then most alike, then same place) and the photos are renamed. When the step is
 gone it asks, then trashes the photo. Moving, renaming and deleting a recipe
-takes them along. Changes made elsewhere (Claude, the phone app, Drive) do not
-rename them.
+takes them along. The connector does the same for Claude, with the same
+`steps.js`. Changes made in the phone app or in Drive itself do not rename
+them.
 
 ### Cook mode (`cook.js`)
 
@@ -287,8 +289,17 @@ accounts the Drive folder is shared with as editors, only Claude's
 addresses) and gets list_folders, find_recipes, read_recipe, save_recipe (in
 place, refused when the version changed or the house style fails:
 `src/lint.js` ports cooklint and reads its word lists from
-`tools/cooklint.py` in Drive), move_recipe and set_photo (`src/photo.js`,
-resized by the Images binding). Setup in `connector/README.md`.
+`tools/cooklint.py` in Drive), move_recipe, set_photo (the dish photo, or one
+of a step; `src/photo.js`, resized by the Images binding) and page_photos
+(the photo per step in a web page's recipe data). Setup in
+`connector/README.md`.
+
+Step photos: save_recipe renames them when their step moved and refuses when
+a step with a photo is gone, unless told to drop it (then the photo goes to
+Drive's trash). Matching is the site's own `app/js/steps.js`. Counting the
+steps is `src/steps.js`, plain rules instead of the official parser, which
+takes more CPU time than the free plan gives; `test/steps.test.mjs` checks
+that both count the same.
 
 ## Tests
 
