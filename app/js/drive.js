@@ -246,10 +246,14 @@ export async function checkFolder(folderId) {
   return { name: f.name, canEdit: Boolean(f.capabilities?.canEdit) };
 }
 
-/** Everything directly inside any of these folders, in as few requests as Drive allows. */
+/**
+ * Everything directly inside any of these folders. Asks for a few folders per
+ * request, side by side: Drive answers one big request slowly and cuts it into
+ * pages that can only be fetched one after the other.
+ */
 async function listIn(folderIds) {
   const batches = [];
-  for (let i = 0; i < folderIds.length; i += 40) batches.push(folderIds.slice(i, i + 40));
+  for (let i = 0; i < folderIds.length; i += 7) batches.push(folderIds.slice(i, i + 7));
   const lists = await Promise.all(batches.map(async (ids) => {
     const out = [];
     let pageToken = '';
