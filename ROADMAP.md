@@ -31,27 +31,11 @@ Before any new feature.
   everything at once and check Drive behind it. (Reading the folder already
   went from about 1.5 s to 0.5 s.)
 
-**Bugs**
-
-- [ ] **Saving again after a failed photo upload.** A new recipe ends up in
-  Drive twice; an existing one wrongly says "This recipe changed in Google
-  Drive". Remember what was already saved.
-- [ ] **Renaming or moving a recipe on the shopping list.** The list loses it
-  ("no longer in your collection"). It should follow, as the plan does.
-- [ ] **Breadcrumb of a folder in a subfolder** opens the folder above it.
-- [ ] **Offline photos survive a release.** Every new version of the site now
-  deletes them all. Give photos a cache of their own.
-
 **Publishing**
 
-- [ ] **Only publish what passed the tests.** After a push to `main` that
-  fails its tests, the next scheduled run still publishes that code.
-- [ ] **Correct the "hourly update" text.** GitHub runs the schedule about
-  every 6 hours, sometimes 18, not every hour. Change the text in the account
-  menu, after saving, and in the README. Better still: let the connector start
-  a publish after a save, so friends see changes within minutes.
-- [ ] **Protect `main`, lightly.** Only the tests have to pass. No reviews,
-  and Jens can skip it when needed.
+- [ ] **Switch on publishing after a save.** The connector can start a publish
+  after every save, so friends see changes within minutes. Left to do: make
+  the GitHub token (`connector/README.md`, step 5) and deploy the connector.
 
 ## 2. Next: the app itself
 
@@ -100,8 +84,7 @@ Small steps in between features, each its own commit, without changing how
 the app works.
 
 - [ ] **Split the big functions.** `showEditor` (470 lines), `showCook` (360)
-  and `showRecipe` (230). Start by moving saving out of the editor, together
-  with the save bugs above.
+  and `showRecipe` (230). Start by moving saving out of the editor.
 - [ ] **Untangle the modules.** Eight modules import each other in a circle
   (`app`, `choose`, `home`, `list`, `live`, `planner`, `recipe`, `side`). Move
   navigation and the shared recipe helpers into files of their own.
@@ -280,6 +263,8 @@ How each part works is in `docs/ARCHITECTURE.md`.
 - Scaling that respects fixed quantities, recipes inside recipes
 - Ingredients per chapter or by aisle, as tick boxes
 - Share (link, text, QR code) and print
+- The path above a recipe opens the right folder, also in subfolders
+- Offline photos stay when a new version of the site comes
 - All action buttons on one row, the rest under ⋯
 
 **Cook**
@@ -293,11 +278,13 @@ How each part works is in `docs/ARCHITECTURE.md`.
 - Shopping list by aisle or recipe, with pantry items, offline changes and
   sync between devices
 - Undo and update for recipes on the list, links to the steps that use an item
+- A renamed or moved recipe stays on the shopping list
 - Meal planner: Saved, the calendar and Today, in step with the shopping list
   (design: https://claude.ai/artifact/LPkwtHPAf7aphED45axHaM)
 
 **Edit and Claude**
 - Editor with live preview, checks, drafts and paste from Claude
+- Saving again after a failed photo upload picks up where it stopped
 - Change photo and step photos under Edit
 - Sign in once per device, also for people the folder is shared with
 - New sign-in handover, passes that end when unused, and Sign out all devices
@@ -308,3 +295,6 @@ How each part works is in `docs/ARCHITECTURE.md`.
 **Under the hood**
 - Browser tests per area, connector tests, type check, all in CI
 - Content Security Policy, photos and downloads kept between builds
+- Only code that passed the tests is published, on the schedule too
+- Honest text about when friends see a change
+- `main` only takes changes that passed the tests; Jens can skip it

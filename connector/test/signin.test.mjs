@@ -72,6 +72,10 @@ r = await fetch(startUrl(sha(rid()), 'https://evil.example'), { redirect: 'manua
 r = await fetch(`${W}/auth/start?login=${rid()}&origin=${encodeURIComponent(O)}`, { redirect: 'manual' });
 ok(r.status === 400 && (await r.text()).includes('Reload'), 'an old copy of the site is told to reload');
 
+const publishes = () => fetch('http://localhost:8799/publishes').then((x) => x.json());
+r = await post('/publish', { pass: rid() }); ok(r.status === 401 && await publishes() === 0, 'publish needs a pass');
+r = await post('/publish', { pass: got.pass }); ok((await r.json()).started === true && await publishes() === 1, 'a save on the site starts a publish');
+
 // Passes end when unused, and use keeps them going.
 const name = `device:${sha(got.pass)}`;
 let k = keys(name)[0];

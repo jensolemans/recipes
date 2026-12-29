@@ -2,7 +2,7 @@ name: Test
 
 # The browser tests on the fixture recipes, the connector tests and the
 # type check. Runs on every branch and pull request, and publish.yml runs it
-# before a push to main goes live.
+# before anything goes live.
 
 on:
   push:

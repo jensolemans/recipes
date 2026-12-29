@@ -12,6 +12,8 @@
 // so every release is a new service worker that installs the whole new
 // version at once, and the page offers a reload.
 const CACHE = 'recipes-dev';
+// Photos have a cache of their own, which stays when a new version comes.
+const PHOTOS = 'recipes-photos';
 // Every site file. build.py fills this in from app/ (left empty here: the
 // local preview always asks the network first).
 const SITE = [];
@@ -23,21 +25,21 @@ self.addEventListener('install', (ev) => {
 
 self.addEventListener('activate', (ev) => {
   ev.waitUntil(caches.keys()
-    .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+    .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== PHOTOS).map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
-const keep = (req, res) => {
+const keep = (req, res, name = CACHE) => {
   if (res && res.ok && res.type === 'basic') {
     const copy = res.clone();
-    caches.open(CACHE).then((c) => c.put(req, copy));
+    caches.open(name).then((c) => c.put(req, copy));
   }
   return res;
 };
 const cached = (req) => caches.match(req, { ignoreSearch: true });
 // Always ask the server, not the browser's own 10 minute cache; an
 // unchanged file only costs a short "not modified" answer.
-const fresh = (req) => fetch(req, { cache: 'no-cache' }).then((res) => keep(req, res));
+const fresh = (req, name) => fetch(req, { cache: 'no-cache' }).then((res) => keep(req, res, name));
 
 // Photos of recipes that are gone or got a new photo are never asked for
 // again: drop them when a fresh recipe index comes in.
@@ -46,7 +48,7 @@ async function prunePhotos(res) {
     const { recipes = [] } = await res.clone().json();
     const ids = new Set(recipes.flatMap((r) => [r.image, ...Object.values(r.steps || {}).map(([id]) => id)]).filter(Boolean));
     if (!ids.size) return;
-    const cache = await caches.open(CACHE);
+    const cache = await caches.open(PHOTOS);
     for (const req of await cache.keys()) {
       const m = new URL(req.url).pathname.match(/\/(?:img|thumb)\/([^/]+)\.jpg$/);
       if (m && !ids.has(m[1])) await cache.delete(req);
@@ -63,8 +65,8 @@ async function networkFirst(req, timeout, net = fresh(req)) {
   }
 }
 
-async function cacheFirst(req) {
-  return (await cached(req)) || fresh(req);
+async function photo(req) {
+  return (await cached(req)) || fresh(req, PHOTOS);
 }
 
 async function staleWhileRevalidate(req, ev) {
@@ -89,7 +91,7 @@ self.addEventListener('fetch', (ev) => {
   // Every page of the site is index.html with a different #hash.
   const key = req.mode === 'navigate' ? new Request(new URL('./', self.registration.scope)) : req;
   // A photo's name changes with the photo, so a kept one is always right.
-  if (/\/(img|thumb)\/[^/]+\.jpg$/.test(url.pathname)) { ev.respondWith(cacheFirst(req)); return; }
+  if (/\/(img|thumb)\/[^/]+\.jpg$/.test(url.pathname)) { ev.respondWith(photo(req)); return; }
   if (LOCAL) { ev.respondWith(networkFirst(key)); return; }
   if (url.pathname.endsWith('/data/recipes.json')) {
     const net = fresh(req);

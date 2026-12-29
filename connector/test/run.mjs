@@ -102,6 +102,9 @@ try {
     DRIVE_UPLOAD: `${FAKE}/upload/drive/v3`,
     GDRIVE_FOLDER_ID: 'ROOT',
     PUBLIC_URL: WORKER,
+    GITHUB_API: `${FAKE}/github`,
+    GITHUB_REPO: 'test/recipes',
+    GITHUB_TOKEN: 'test-github',
   };
   store = fs.mkdtempSync(path.join(os.tmpdir(), 'recipes-connector-test-'));
   const wrangler = path.join(CONNECTOR, 'node_modules', 'wrangler', 'bin', 'wrangler.js');

@@ -310,7 +310,7 @@ export async function showRecipe(rawPath, params) {
     <article class="recipe" data-path="${esc(path)}">
       <nav class="crumbs" aria-label="Category"><a href="#/">All recipes</a>${crumbs.filter(Boolean).map((c, i) => {
         const ch = crumbs[0];
-        return `<span aria-hidden="true">/</span><a href="#/" data-ch="${esc(ch)}" data-sub="${esc(i ? crumbs[1] : '')}">${esc(chapterLabel(c))}</a>`;
+        return `<span aria-hidden="true">/</span><a href="#/" data-ch="${esc(ch)}" data-sub="${esc(crumbs.slice(1, i + 1).join('/'))}">${esc(chapterLabel(c))}</a>`;
       }).join('')}</nav>
       <div class="recipe-top ${e.imageUrl || e.photoLoading ? 'has-img' : ''}">
         ${e.imageUrl ? `<figure class="hero"><img src="${esc(e.imageUrl)}" alt="${esc(e.title)}"></figure>`

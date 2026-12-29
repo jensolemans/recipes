@@ -203,6 +203,7 @@ export async function changePhoto(e, anchor) {
     e.imageMd5 = img.md5Checksum;
     e.driveImage = img;
     toast('Photo saved to Google Drive.');
+    drive.publish();
   } catch (err) {
     toast(err.message || 'The photo could not be saved.');
     renderAccount();
@@ -336,6 +337,7 @@ export async function openStepPhotos(e) {
     } else redraw();
   };
   const redraw = () => {
+    if (changed) drive.publish();
     if (changed && parseHash().path === `/r/${e.path}`) route();
     changed = false;
   };
@@ -361,7 +363,7 @@ export async function showEditor(rawPath) {
     $('#signin2').onclick = () => signInFlow();
     return;
   }
-  const isNew = rawPath == null;
+  let isNew = rawPath == null; // until its text is in Drive
   let e = isNew ? null : S.recipes.get(rawPath);
   if (!isNew && (!e || (!e.driveId && !offline))) {
     $('#main').innerHTML = `<div class="empty"><h1>Recipe not found</h1><p>It may have been moved, renamed or deleted in Google Drive.</p><a class="btn btn-quiet" href="#/">All recipes</a></div>`;
@@ -386,7 +388,7 @@ export async function showEditor(rawPath) {
   S.dirty = false;
   // Unsaved work is kept on this device (not the photo), so a closed tab or
   // a save that fails offline loses nothing. Leaving without saving drops it.
-  const draftKey = `draft.${isNew ? '/new' : e.path}`;
+  let draftKey = `draft.${isNew ? '/new' : e.path}`;
   const keepDraft = debounce(() => {
     if (S.dirty && ta.isConnected) saved.set(draftKey, { src: ta.value, folder: st.folder, file: st.file, md5: st.loadedMd5, at: Date.now() });
   }, 400);
@@ -674,6 +676,7 @@ export async function showEditor(rawPath) {
         S.dirty = false;
         dropDraft();
         toast(`${e.title} moved to the Google Drive trash.`);
+        drive.publish();
         go('#/');
       } catch (err) { toast(err.message); renderAccount(); }
     };
@@ -750,7 +753,10 @@ export async function showEditor(rawPath) {
 
     $('#save').disabled = true;
     $('#save-state').textContent = 'Saving…';
+    let textSaved = false;
     try {
+      // Every step that reached Drive is remembered at once, so saving again
+      // after one that failed goes on from there.
       let meta;
       if (isNew) {
         meta = await drive.create(`${file}.cook`, folderId, src);
@@ -765,59 +771,85 @@ export async function showEditor(rawPath) {
           if (choice !== 'overwrite') throw Object.assign(new Error('Not saved.'), { quiet: true });
         }
         meta = await drive.updateContent(e.driveId, src);
-        const oldParent = S.drive.folders.get(e.folder);
+        st.loadedMd5 = meta.md5Checksum;
         if (newPath !== e.path) {
-          meta = await drive.moveRename(e.driveId, { name: `${file}.cook`, fromParent: oldParent, toParent: folderId });
-          if (e.driveImage && !st.photo) {
-            const ext = e.driveImage.name.slice(e.driveImage.name.lastIndexOf('.'));
-            e.driveImage = await drive.moveRename(e.driveImage.id, { name: `${file}${ext}`, fromParent: oldParent, toParent: folderId });
-          }
+          meta = await drive.moveRename(e.driveId, { name: `${file}.cook`, fromParent: S.drive.folders.get(e.folder), toParent: folderId });
         }
       }
+      const stepsFailed = await textInDrive(meta, { src, file, newPath, follow });
+      textSaved = true;
+      await savePhoto(file, folderId);
 
-      let driveImage = isNew ? null : e.driveImage;
-      if (st.photo) {
-        if (driveImage) {
-          driveImage = await drive.updateContent(driveImage.id, st.photo, 'image/jpeg');
-          const wanted = `${file}.jpg`;
-          const oldParent = (driveImage.parents || [])[0];
-          if (driveImage.name !== wanted || oldParent !== folderId) {
-            driveImage = await drive.moveRename(driveImage.id, { name: wanted, fromParent: oldParent, toParent: folderId });
-          }
-        } else {
-          driveImage = await drive.create(`${file}.jpg`, folderId, st.photo, 'image/jpeg');
-        }
-      }
-
-      if (!isNew) S.recipes.delete(e.path);
-      const entry = makeEntry({
-        path: newPath, src, md5: meta.md5Checksum, modified: Math.floor(Date.parse(meta.modifiedTime || new Date().toISOString()) / 1000),
-        imageUrl: st.photoUrl || null,
-      });
-      entry.imageUrl = st.photoUrl || null;
-      entry.thumbUrl = st.photoUrl || null;
-      entry.image = isNew || st.photo ? undefined : e.image;
-      entry.imageMd5 = driveImage?.md5Checksum;
-      entry.driveId = meta.id;
-      entry.driveImage = driveImage;
-      S.recipes.set(newPath, entry);
-      const steps = isNew ? { photos: {}, failed: 0 } : await moveStepPhotos(e, follow, file, st.folder);
-      entry.stepPhotos = steps.photos;
-      // Moved or renamed: the plan follows it.
-      if (!isNew && newPath !== e.path) S.plan?.do({ t: 'repath', from: e.path, to: newPath, title: entry.title });
-      if (S.drive) {
-        S.drive.files.set(`${newPath}.cook`, meta);
-        if (!isNew && newPath !== e.path) S.drive.files.delete(`${e.path}.cook`);
-      }
       S.dirty = false;
       dropDraft();
-      toast(steps.failed ? 'Saved, but not every step photo could be renamed. Check them under Edit, Step photos.'
-        : 'Saved to Google Drive. Friends see it after the next hourly update.');
       go(`#/r/${encPath(newPath)}`);
+      const published = drive.publish();
+      if (stepsFailed) toast('Saved, but not every step photo could be renamed. Check them under Edit, Step photos.');
+      else published.then((soon) => toast(`Saved to Google Drive. Friends see it ${soon ? 'in a few minutes' : 'after the next update, within a day'}.`));
     } catch (err) {
-      if (!err.quiet) toast(err.message || 'Saving failed.');
+      if (!err.quiet) toast(textSaved ? `The recipe is saved, but its photo is not. Save again to retry. ${err.message || ''}`.trim() : err.message || 'Saving failed.');
       if (err.code === 401) renderAccount();
       $('#save-state').textContent = S.dirty ? 'Unsaved changes' : '';
     }
+  }
+
+  /**
+   * The text is in Drive under its name: from here on this editor is about
+   * that recipe. The step photos follow; returns how many could not.
+   */
+  async function textInDrive(meta, { src, file, newPath, follow }) {
+    const old = isNew ? null : e;
+    const entry = makeEntry({
+      path: newPath, src, md5: meta.md5Checksum, modified: Math.floor(Date.parse(meta.modifiedTime || new Date().toISOString()) / 1000),
+      image: old?.image, imageMd5: old?.imageMd5,
+    });
+    entry.imageUrl = old?.imageUrl || null;
+    entry.thumbUrl = old?.thumbUrl || null;
+    entry.fullPending = old?.fullPending;
+    entry.driveId = meta.id;
+    entry.driveImage = old?.driveImage || null;
+    if (old) S.recipes.delete(old.path);
+    S.recipes.set(newPath, entry);
+    S.drive.files.set(`${newPath}.cook`, meta);
+    const moved = old && newPath !== old.path;
+    if (moved) {
+      S.drive.files.delete(`${old.path}.cook`);
+      // The plan and the shopping list follow it.
+      const op = { t: 'repath', from: old.path, to: newPath, title: entry.title };
+      S.plan?.do(op);
+      S.shop?.do(op);
+    }
+    e = entry;
+    isNew = false;
+    st.loadedMd5 = entry.md5;
+    dropDraft();
+    draftKey = `draft.${newPath}`;
+    const steps = old ? await moveStepPhotos(old, follow, file, st.folder) : { photos: {}, failed: 0 };
+    entry.stepPhotos = steps.photos;
+    return steps.failed;
+  }
+
+  /** The dish photo: a new one is uploaded, and it gets the recipe's name and folder. */
+  async function savePhoto(file, folderId) {
+    const listed = (img) => {
+      if (e.driveImage) for (const [p, f] of S.drive.files) if (f.id === e.driveImage.id) S.drive.files.delete(p);
+      S.drive.files.set(`${e.folder}/${img.name}`, img);
+      e.driveImage = img;
+      if (e.fullPending) e.fullPending = img;
+    };
+    if (st.photo) {
+      listed(e.driveImage
+        ? await drive.updateContent(e.driveImage.id, st.photo, 'image/jpeg')
+        : await drive.create(`${file}.jpg`, folderId, st.photo, 'image/jpeg'));
+      e.imageUrl = e.thumbUrl = st.photoUrl;
+      e.image = undefined;
+      e.fullPending = null;
+      e.imageMd5 = e.driveImage.md5Checksum;
+    }
+    const img = e.driveImage;
+    if (!img) return;
+    const name = `${file}${st.photo ? '.jpg' : extOf(img.name)}`;
+    const parent = (img.parents || [])[0];
+    if (img.name !== name || parent !== folderId) listed(await drive.moveRename(img.id, { name, fromParent: parent, toParent: folderId }));
   }
 }

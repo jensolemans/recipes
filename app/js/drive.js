@@ -252,6 +252,18 @@ function refresh() {
   return refreshing;
 }
 
+/**
+ * After a change: asks the Worker to build the friends' site again. Resolves
+ * with whether that started; if not, the scheduled publish picks it up.
+ */
+export async function publish() {
+  if (!pass) return false;
+  try {
+    const res = await fetch(`${authUrl}/publish`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pass }), keepalive: true, signal: AbortSignal.timeout(4000) });
+    return res.ok && Boolean((await res.json()).started);
+  } catch { return false; }
+}
+
 function randomId() {
   return b64url(crypto.getRandomValues(new Uint8Array(32)));
 }

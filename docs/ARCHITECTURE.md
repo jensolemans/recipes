@@ -138,6 +138,18 @@ takes them along. The connector does the same for Claude, with the same
 `steps.js`. Changes made in the phone app or in Drive itself do not rename
 them.
 
+### Saving (`editor.js`)
+
+A save goes in steps: the recipe text (with its new name or folder), then the
+step photos, then the dish photo. Each step that reached Drive is remembered
+at once (`textInDrive`, `savePhoto`), so when the photo fails, saving again
+only does the rest: a new recipe is by then an existing one. A move or rename
+also goes to the plan and the shopping list (`repath`).
+
+After a change the site asks the connector to start a publish
+(`drive.publish`), and the message says whether friends see it in minutes or
+at the next scheduled update.
+
 ### Cook mode (`cook.js`)
 
 The recipe page's Start cooking button opens it: beside the servings on a
@@ -205,8 +217,9 @@ list stay in step (what is on the list or bought shows on the plan).
 An installable home-screen app that opens without a connection. The service
 worker serves the site from its cache and refreshes it in the background
 (network first on localhost). The recipe index tries the network first for
-3 seconds. Photos are kept once seen and dropped once the index no longer
-names them. `build.py` fills in `SITE` (every file in `app/`, so nothing new
+3 seconds. Photos are kept once seen, in a cache of their own that
+stays when a new version of the site comes, and dropped once the index no
+longer names them. `build.py` fills in `SITE` (every file in `app/`, so nothing new
 is ever missing offline) and stamps `CACHE` with a fingerprint of the site
 files, so each release installs as a whole and open pages offer a reload.
 `build.py` also names the app after the site title.
@@ -240,7 +253,7 @@ since are downloaded.
 
 With `--keep-photos`, resized photos already in OUT stay and only new ones
 are made; ones no recipe uses are removed. `version.txt` is a fingerprint of
-everything except the build time, so the hourly publish can tell nothing
+everything except the build time, so a scheduled publish can tell nothing
 changed.
 
 ## Local preview (`scripts/dev.py`)
@@ -264,13 +277,16 @@ Paste photo / Photo link add the photo.
 
 ## Publishing (`.github/workflows/`)
 
-`publish.yml`: hourly (and on push to main) downloads the recipes and
+`publish.yml`: runs the tests (`test.yml`), then downloads the recipes and
 `config/aisle.conf` with rclone (service account, read only), runs build.py
-and deploys to GitHub Pages. A push to main runs the tests first
-(`test.yml`) and only goes live when they pass. The hourly run keeps the
-download and the resized photos from the run before (GitHub's cache), so it
-only fetches and resizes what changed, and it publishes nothing when the
-fingerprint matches the live `version.txt`. Repo variables:
+and deploys to GitHub Pages. It runs on a push to main, when the connector
+starts it after a save, and on a schedule. Every run tests first, so code
+that failed its tests is never published; while main is broken, recipe
+changes wait too. The schedule asks for every hour, but GitHub runs it about
+every 6 hours, sometimes 18. A newer run replaces one still going. Runs keep
+the download and the resized photos from the run before (GitHub's cache), so
+they only fetch and resize what changed, and a scheduled run publishes
+nothing when the fingerprint matches the live `version.txt`. Repo variables:
 `GDRIVE_FOLDER_ID`, `GOOGLE_CLIENT_ID`, `SITE_TITLE`, `AUTH_URL`; secret:
 `GDRIVE_SERVICE_ACCOUNT`.
 
@@ -309,6 +325,11 @@ place, refused when the version changed or the house style fails:
 of a step; `src/photo.js`, resized by the Images binding) and page_photos
 (the photo per step in a web page's recipe data). Setup in
 `connector/README.md`.
+
+After a save, by Claude or on the site (`POST /publish` with the device's
+pass), it starts `publish.yml` on GitHub (`src/publish.js`), so friends see
+the change within minutes. That needs the secret `GITHUB_TOKEN`; without it
+only the schedule publishes.
 
 Step photos: save_recipe renames them when their step moved and refuses when
 a step with a photo is gone, unless told to drop it (then the photo goes to
