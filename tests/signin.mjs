@@ -212,6 +212,8 @@ export default async function () {
     await page.click('#signin');
     await page.click('#signin-cancel');
     ok(await until2(page, () => page.evaluate(() => !localStorage.getItem('recipes.signin'))) && await page.isVisible('#signin'), 'a cancelled sign-in can start again');
+    // The cancelled window may still be loading: closing must not trip over its requests.
+    await ctx.unrouteAll({ behavior: 'ignoreErrors' });
     await ctx.close();
   }
 }
