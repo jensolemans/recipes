@@ -22,7 +22,7 @@ the part you change; keep it up to date in the same commit.
   recipes connector (MCP).
 - `tests/`: browser tests per area on `tests/fixtures/recipes/`.
 - `.github/workflows/`: `test.yml` (branches, PRs), `publish.yml` (tests,
-  then build and deploy: on a push, after a save, and a few times a day).
+  then build and deploy: on a push and a few times a day).
 - `ROADMAP.md`: everything still to do, in order: bugs, improvements and
   features. New ideas go under its Inbox.
 

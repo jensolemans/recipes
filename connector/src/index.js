@@ -1,5 +1,4 @@
-// The recipes Worker. Two jobs, both resting on one Google sign-in (and
-// after a change it starts a publish, see publish.js):
+// The recipes Worker. Two jobs, both resting on one Google sign-in:
 //
 // 1. Keep the site signed in to Google. Jens signs in once per device; the
 //    Worker keeps Google's long-lasting key (the refresh token) and hands the
@@ -35,7 +34,6 @@
 
 import { OAuthProvider, AuthorizationError, CimdFetchError, authorizationErrorRedirect } from '@cloudflare/workers-oauth-provider';
 import { mcp } from './mcp.js';
-import { startPublish } from './publish.js';
 
 const GOOGLE_AUTH = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN = 'https://oauth2.googleapis.com/token';
@@ -68,7 +66,6 @@ const site = {
         case 'POST /auth/redeem': return cors(env, origin, await redeem(req, env));
         case 'POST /auth/token': return cors(env, origin, await token(req, env));
         case 'POST /auth/signout': return cors(env, origin, await signout(req, env));
-        case 'POST /publish': return cors(env, origin, await publish(req, env));
         default: return new Response('Not found\n', { status: 404 });
       }
     } catch (e) {
@@ -352,13 +349,6 @@ async function signout(req, env) {
   }
   if (device) await env.AUTH.delete(`device:${device.hash}`);
   return json({ ok: true });
-}
-
-/** After a save on the site: friends' copy is built again. Only for a signed-in device. */
-async function publish(req, env) {
-  const { pass } = await body(req);
-  if (!(await passInfo(pass, env))) return json({ error: 'signin', message: 'This device is signed out. Sign in again.' }, 401);
-  return json({ started: await startPublish(env) });
 }
 
 /** The device a pass belongs to, or null when the pass is unknown or ended. */

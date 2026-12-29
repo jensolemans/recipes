@@ -203,7 +203,6 @@ export async function changePhoto(e, anchor) {
     e.imageMd5 = img.md5Checksum;
     e.driveImage = img;
     toast('Photo saved to Google Drive.');
-    drive.publish();
   } catch (err) {
     toast(err.message || 'The photo could not be saved.');
     renderAccount();
@@ -337,7 +336,6 @@ export async function openStepPhotos(e) {
     } else redraw();
   };
   const redraw = () => {
-    if (changed) drive.publish();
     if (changed && parseHash().path === `/r/${e.path}`) route();
     changed = false;
   };
@@ -676,7 +674,6 @@ export async function showEditor(rawPath) {
         S.dirty = false;
         dropDraft();
         toast(`${e.title} moved to the Google Drive trash.`);
-        drive.publish();
         go('#/');
       } catch (err) { toast(err.message); renderAccount(); }
     };
@@ -782,10 +779,9 @@ export async function showEditor(rawPath) {
 
       S.dirty = false;
       dropDraft();
+      toast(stepsFailed ? 'Saved, but not every step photo could be renamed. Check them under Edit, Step photos.'
+        : 'Saved to Google Drive. Friends see it after the next update, within a day.');
       go(`#/r/${encPath(newPath)}`);
-      const published = drive.publish();
-      if (stepsFailed) toast('Saved, but not every step photo could be renamed. Check them under Edit, Step photos.');
-      else published.then((soon) => toast(`Saved to Google Drive. Friends see it ${soon ? 'in a few minutes' : 'after the next update, within a day'}.`));
     } catch (err) {
       if (!err.quiet) toast(textSaved ? `The recipe is saved, but its photo is not. Save again to retry. ${err.message || ''}`.trim() : err.message || 'Saving failed.');
       if (err.code === 401) renderAccount();
