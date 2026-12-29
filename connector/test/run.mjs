@@ -61,7 +61,7 @@ function start(cmd, args, opts = {}) {
 
 function runTest(file) {
   return new Promise((resolve) => {
-    const p = spawn(process.execPath, [path.join(HERE, file)], { stdio: 'inherit' });
+    const p = spawn(process.execPath, [path.join(HERE, file)], { stdio: 'inherit', env: { ...process.env, KV_STORE: store } });
     p.on('exit', (code) => resolve(code === 0));
   });
 }

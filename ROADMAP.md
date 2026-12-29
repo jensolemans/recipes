@@ -24,13 +24,6 @@ Before any new feature.
 
 **Sign-in**
 
-- [ ] **Hand over the sign-in another way.** Change how the site gets its
-  pass after Google's window closes. The site now starts asking before the
-  pass is there, and Cloudflare KV can remember "not there yet" for up to a
-  minute, which likely makes signing in slow (not measured). It has to keep
-  working in Safari and the home-screen app.
-- [ ] **Passes that end.** Let a device's pass run out when it is not used for
-  a long time, and add a way to sign out all devices.
 - [ ] **Stay signed in.** Find out why signing in is needed so often: a device
   should stay signed in.
 - [ ] **Open signed in without the wait.** The avatar spins and editing waits
@@ -307,6 +300,7 @@ How each part works is in `docs/ARCHITECTURE.md`.
 - Editor with live preview, checks, drafts and paste from Claude
 - Change photo and step photos under Edit
 - Sign in once per device, also for people the folder is shared with
+- New sign-in handover, passes that end when unused, and Sign out all devices
 - Recipes connector for Claude: find, read, save, move, dish and step photos
 - New and Edit ask: Claude or the editor
 - `/import-recipe` on the laptop

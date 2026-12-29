@@ -67,7 +67,8 @@ says so instead of leaving the page blank.
 
 Routes: `#/` home, `#/r/<path>` recipe, `#/cook/<path>` cook mode,
 `#/edit/<path>` editor, `#/new` editor for a new recipe, `#/list` shopping
-list, `#/plan` meal plan.
+list, `#/plan` meal plan, `#/signed-in` where the Google sign-in window comes
+back (starts nothing else of the site).
 
 ### Home (`home.js`)
 
@@ -284,6 +285,19 @@ site itself stays dependency-free). Keeps the site signed in to Google: sign
 in once per device, the Worker holds Google's refresh token (encrypted in KV)
 and trades the device's pass for one-hour tokens. The site uses it when
 `authUrl` is set (repo variable `AUTH_URL`), else the one-hour token flow.
+
+How a device gets its pass: the site keeps a random secret and opens
+`/auth/start` with its hash (the challenge). After Google the Worker sends the
+window back to `#/signed-in` with a one-time code (10 minutes, stored under the
+challenge). Secret and code together get the pass at `/auth/redeem`. The window
+does this itself when it finds the secret in localStorage, and the page that
+opened it sees the pass appear. A home-screen app can have storage apart from
+its window: then the window shows the code and the app asks for it (`askCode`
+in `ui.js`). Nothing in KV is asked for before it is written, because KV
+remembers "not there" for up to a minute. A pass runs out after 180 days
+without use. "Sign out all devices" in the account menu stores a moment per
+account (`ended:`), and passes from a sign-in before it stop working; Claude
+stays connected.
 
 It is also the recipes connector for Claude (MCP at `/mcp`, `src/mcp.js`):
 Claude connects with OAuth (an Allow page, then Google; only Jens and

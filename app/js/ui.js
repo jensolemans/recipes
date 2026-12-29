@@ -1,5 +1,5 @@
 // Shared pieces of interface: menus that close on a tap outside, the toast
-// and the modal questions (ask, askText, pick, chooseParts).
+// and the modal questions (ask, askText, askCode, pick, chooseParts).
 
 import { TOAST_ICONS } from './icons.js';
 import { $, $$, esc } from './util.js';
@@ -93,6 +93,42 @@ export function askText({ title, body, label, placeholder = '' }) {
     dlg.showModal();
     $('#ask-text', dlg).focus();
   });
+}
+
+/**
+ * Room to type the code the sign-in window may show. Stays open until
+ * `submit` succeeds (it throws a message to show when the code is wrong),
+ * the user cancels, or the returned function closes it.
+ */
+export function askCode({ submit, cancel }) {
+  const dlg = $('#modal');
+  dlg.innerHTML = `<form>
+    <h2>Finish signing in</h2>
+    <p>Sign in with Google in the window that opened. If it shows a code at the end, type it here.</p>
+    <label class="field modal-field"><span>Code</span>
+      <input id="signin-code" type="text" placeholder="XXXX-XXXX" maxlength="12" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false">
+    </label>
+    <p class="modal-error" role="alert" hidden></p>
+    <div class="modal-actions"><button type="button" class="btn btn-quiet" id="signin-cancel">Cancel</button><button class="btn btn-primary">Sign in</button></div>
+  </form>`;
+  const form = $('form', dlg);
+  const error = $('.modal-error', dlg);
+  const btn = $('.btn-primary', dlg);
+  const say = (msg) => { error.textContent = msg; error.hidden = !msg; };
+  let done = false;
+  form.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const code = $('#signin-code', dlg).value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (code.length !== 8) { say('The code has 8 letters and numbers.'); return; }
+    say('');
+    btn.disabled = true;
+    try { await submit(code); } catch (e) { say(e.message); }
+    btn.disabled = false;
+  };
+  $('#signin-cancel', dlg).onclick = () => dlg.close();
+  dlg.onclose = () => { if (!done) { done = true; cancel(); } };
+  dlg.showModal();
+  return () => { if (!done) { done = true; dlg.close(); } };
 }
 
 /** Asks to choose one option from a list. Resolves with its index, or null. */

@@ -78,12 +78,15 @@ The connector's instructions tell Claude to use the cooklang-recipe skill.
 
 - Deploy changes: `npx wrangler deploy` in this folder.
 - Logs: `npx wrangler tail`.
-- Sign out a lost phone: sign out on the site from another device does not
-  reach it, so remove its pass:
-  `npx wrangler kv key list --binding AUTH --remote` shows the `pass:` keys
-  (each with the email and when it was made); delete one with
-  `npx wrangler kv key delete --binding AUTH --remote "pass:..."`.
-  To sign out everywhere, remove the app in your Google account's
+- Sign out a lost phone: "Sign out all devices" in the site's account menu.
+  Within about a minute no device gets new Google keys; one it already has
+  works for up to an hour. Claude stays connected. For one device only,
+  remove its pass:
+  `npx wrangler kv key list --binding AUTH --remote` shows the `device:` keys
+  (the value has the email and when it was made); delete one with
+  `npx wrangler kv key delete --binding AUTH --remote "device:..."`.
+  A pass runs out by itself after 180 days without use.
+  To end everything at once, Claude too, remove the app in your Google account's
   third-party access page.
 - Tests: `npm test` in this folder, before every deploy. It starts a fake
   Google, Drive and recipe website (`test/fake-google.mjs`) and the Worker

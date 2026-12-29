@@ -36,6 +36,11 @@
 .modal-field { margin: 0 0 20px; }
 .modal-field select, .modal-field input { min-height: 44px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); padding: 0 12px; }
 .modal-field input:focus { outline: none; border-color: var(--strong); }
+.modal-error { font-weight: 600; }
+.modal .modal-error { color: inherit; }
+#signin-code { text-transform: uppercase; letter-spacing: .08em; }
+#signin-code::placeholder { letter-spacing: .08em; }
+.empty .signin-code { color: inherit; font-size: 34px; font-weight: 700; letter-spacing: .08em; user-select: all; }
 
 /* ---------- share ---------- */
 /* Phones: a bottom sheet with a QR code and three rows. Bigger screens: a card in the middle

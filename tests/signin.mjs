@@ -1,5 +1,6 @@
 // Signing in: the one-hour Google sign-in that renews in place, and signed
 // in for good through the recipes Worker (with Ask Claude for New and Edit).
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { t, ok, until2, untilOn, watch, newPage, signedIn, files, byName, driveRoute, fakeGis, fakeConfig, recipesJson, hashPath, PNG } from './lib.mjs';
@@ -50,7 +51,8 @@ export default async function () {
   // 10. signed in for good through the recipes Worker
   {
     const AUTH = 'https://auth.test';
-    const worker = { tokens: 0, redeems: 0, signouts: 0, pass: 'p'.repeat(43) };
+    const worker = { tokens: 0, redeems: [], signouts: [], pass: 'p'.repeat(43), sameStorage: true };
+    const CODE = 'K7QM2XPA';
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
     await ctx.route('https://www.googleapis.com/**', driveRoute);
     await ctx.route('https://accounts.google.com/gsi/client', fakeGis);
@@ -63,22 +65,36 @@ export default async function () {
     await ctx.route(`${AUTH}/**`, (route) => {
       const p = new URL(route.request().url()).pathname;
       const json = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(body) });
-      if (p === '/auth/start') return route.fulfill({ contentType: 'text/html', body: '<h1>Signed in</h1>' });
-      // The first ask comes before Google is done.
-      if (p === '/auth/redeem') return ++worker.redeems < 2 ? json({ waiting: true }, 202) : json({ pass: worker.pass, email: 'jens@example.com', name: 'Jens Olemans' });
+      // Straight back to the site, as the Worker does after Google. Without
+      // shared storage the window does not know this sign-in.
+      if (p === '/auth/start') {
+        const challenge = worker.sameStorage ? new URL(route.request().url()).searchParams.get('challenge') : 'x'.repeat(43);
+        return route.fulfill({ status: 200, contentType: 'text/html', body: `<script>location.replace(${JSON.stringify(`${BASE}/#/signed-in?code=${CODE}&challenge=${challenge}`)})</script>` });
+      }
+      if (p === '/auth/redeem') {
+        const asked = route.request().postDataJSON();
+        worker.redeems.push(asked);
+        return asked.code === CODE ? json({ pass: worker.pass, email: 'jens@example.com', name: 'Jens Olemans' }) : json({ error: 'code' }, 400);
+      }
       if (p === '/auth/token') return json({ access_token: `w${++worker.tokens}`, expires_in: 3600, email: 'jens@example.com', name: 'Jens Olemans' });
-      if (p === '/auth/signout') { worker.signouts++; return json({ ok: true }); }
+      if (p === '/auth/signout') { worker.signouts.push(route.request().postDataJSON()); return worker.failSignout ? json({ error: 'server' }, 500) : json({ ok: true }); }
       return route.fulfill({ status: 404 });
     });
     const page = await ctx.newPage();
     watch(page);
     await page.goto(`${BASE}/#/`);
     await page.waitForSelector('#signin');
+    let started = '';
+    ctx.on('request', (q) => { if (q.url().startsWith(`${AUTH}/auth/start?`)) started = q.url(); });
     const [popup] = await Promise.all([page.waitForEvent('popup'), page.click('#signin')]);
-    ok(popup.url().startsWith(`${AUTH}/auth/start?login=`), 'sign-in opens the Worker in a new window');
     await page.waitForSelector('.btn-new', { timeout: 10000 });
     ok(await page.evaluate(() => localStorage.getItem('recipes.pass')) === worker.pass, 'signed in through the Worker, pass kept on this device');
     ok(worker.tokens === 1, 'one token after sign-in');
+    ok(worker.redeems.length === 1, 'asks for the pass once, when the code is there');
+    const hash = crypto.createHash('sha256').update(worker.redeems[0].secret).digest('base64url');
+    ok(started.includes(`challenge=${hash}&`) && !started.includes(worker.redeems[0].secret), 'the window gets the hash of the secret, never the secret');
+    ok(await until2(page, () => popup.isClosed()), 'the sign-in window closes');
+    ok(await page.evaluate(() => !localStorage.getItem('recipes.signin') && !document.querySelector('dialog[open]')), 'nothing of the sign-in is left behind');
 
     // The hour runs out while the page is closed: it comes back signed in, no window.
     await page.evaluate(() => {
@@ -152,8 +168,50 @@ export default async function () {
     await page.click('summary.avatar');
     await page.click('[data-action="signout"]');
     await page.waitForSelector('#signin');
-    ok(worker.signouts === 1 && await page.evaluate(() => !localStorage.getItem('recipes.pass')), 'sign out forgets the pass on this device only');
+    ok(worker.signouts.length === 1 && !worker.signouts[0].all && await page.evaluate(() => !localStorage.getItem('recipes.pass')), 'sign out forgets the pass on this device only');
     ok(ctx.pages().length === pages, 'no extra sign-in windows');
+
+    // A home-screen app whose window has storage of its own: type the code.
+    worker.sameStorage = false;
+    worker.redeems.length = 0;
+    await page.evaluate(() => { const m = window.matchMedia.bind(window); window.matchMedia = (q) => (q.includes('standalone') ? { ...m(q), matches: true } : m(q)); });
+    const [win] = await Promise.all([page.waitForEvent('popup'), page.click('#signin')]);
+    await win.waitForSelector('.signin-code');
+    ok((await win.textContent('.signin-code')) === 'K7QM-2XPA' && win.url().endsWith('#/'), 'a window that does not know the sign-in shows the code, and keeps it out of the history');
+    ok(worker.redeems.length === 0 && await win.evaluate(() => !localStorage.getItem('recipes.pass')), 'and gets no pass itself');
+    await page.waitForSelector('#signin-code');
+    await page.fill('#signin-code', 'K7QM');
+    await page.keyboard.press('Enter');
+    ok((await page.textContent('.modal-error')).includes('8 letters'), 'a short code is explained');
+    await page.fill('#signin-code', 'AAAA-AAAA');
+    await page.keyboard.press('Enter');
+    ok(await until2(page, () => page.textContent('.modal-error').then((s) => s.includes('not right'))), 'a wrong code can be tried again');
+    await page.fill('#signin-code', 'k7qm 2xpa');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.btn-new', { timeout: 10000 });
+    ok(!(await page.isVisible('#modal')) && await page.evaluate(() => localStorage.getItem('recipes.pass')) === worker.pass, 'typing the code signs in');
+
+    // All devices: asks first, and only signs out here when it worked.
+    const all = async () => { await page.click('summary.avatar'); await page.click('[data-action="signout-all"]'); await page.waitForSelector('#modal[open]'); };
+    worker.signouts.length = 0;
+    await all();
+    await page.click('#modal button:has-text("Cancel")');
+    ok(worker.signouts.length === 0, 'Sign out all devices asks first');
+    worker.failSignout = true;
+    await all();
+    await page.click('#modal button:has-text("Sign out all")');
+    ok(await until2(page, () => page.textContent('#toast').then((s) => s.includes('nothing was signed out'))) && await page.isVisible('summary.avatar'), 'says so when it did not work, and stays signed in');
+    worker.failSignout = false;
+    await all();
+    await page.click('#modal button:has-text("Sign out all")');
+    await page.waitForSelector('#signin');
+    ok(worker.signouts.at(-1).all === true && await page.evaluate(() => !localStorage.getItem('recipes.pass')), 'signs out all devices, this one too');
+
+    // Cancelling the wait puts everything back.
+    await page.evaluate(() => { const m = window.matchMedia.bind(window); window.matchMedia = (q) => (q.includes('standalone') ? { ...m(q), matches: true } : m(q)); });
+    await page.click('#signin');
+    await page.click('#signin-cancel');
+    ok(await until2(page, () => page.evaluate(() => !localStorage.getItem('recipes.signin'))) && await page.isVisible('#signin'), 'a cancelled sign-in can start again');
     await ctx.close();
   }
 }

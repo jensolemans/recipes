@@ -4,6 +4,7 @@
 //   #/cook/<path> cook mode (cook.js)       #/edit/<path>  editor (editor.js)
 //   #/new         editor, new recipe        #/list         shopping list (list.js)
 //   #/plan        meal plan (planner-view.js)
+//   #/signed-in   where the Google sign-in window comes back (showSignedIn below)
 // Also the theme toggle and the account bar.
 
 import * as drive from './drive.js';
@@ -55,6 +56,7 @@ async function boot() {
   $$('[data-brand]').forEach((el) => { el.textContent = title; });
 
   drive.configure(S.config.clientId, S.config.authUrl);
+  if (parseHash().path === '/signed-in') { await showSignedIn(parseHash().params); return; }
   if (drive.enabled()) {
     S.shop = shop.createSync({ drive, configFolder, onChange: onShopChange });
     S.plan = shop.createSync({ drive, configFolder, onChange: onPlanChange, file: 'plan.json', storeKey: 'recipes.plan', clean: plan.cleanPlan, apply: plan.applyPlan });
@@ -92,6 +94,32 @@ async function boot() {
     if ($('#plan-root') || $('#today')) S.plan?.sync();
     if (document.body.dataset.view === 'cook' && saved.get('cookAwake', true)) cookView.now?.keepAwake(true); // the lock goes when the tab is hidden
   });
+}
+
+// The sign-in window, back from Google with a one-time code. Nothing else of
+// the site starts in it.
+async function showSignedIn(params) {
+  const code = params.get('code') || '';
+  const main = $('#main');
+  const say = (title, text, extra = '') => { main.innerHTML = `<div class="empty"><h1>${esc(title)}</h1><p>${esc(text)}</p>${extra}</div>`; };
+  const open = '<button class="btn btn-primary" id="open-site">Open the recipes</button>';
+  document.title = 'Sign in';
+  history.replaceState(null, '', '#/'); // the code is not for the history
+  main.addEventListener('click', (ev) => { if (/** @type {Element} */ (ev.target).id === 'open-site') location.reload(); });
+  if (!/^[A-Z0-9]{8}$/.test(code)) { say('Sign-in did not finish', 'Go back to the recipes and tap Sign in again.', open); return; }
+  say('Signing in', 'One moment.');
+  try {
+    if (await drive.finishSignIn(code, params.get('challenge') || '')) {
+      say('Signed in', 'You can close this window and go back to the recipes.', open);
+      setTimeout(() => window.close(), 800);
+      return;
+    }
+  } catch (e) {
+    say('Sign-in did not finish', `${e.message} Go back to the recipes and tap Sign in again.`, open);
+    return;
+  }
+  say('One more step', 'Go back to your recipes app and type this code there:', `<p class="signin-code">${code.slice(0, 4)}-${code.slice(4)}</p>
+    <p>It works for 10 minutes. Only type it in your own recipes app, and never send it to anyone. Did you not start signing in yourself? Then close this window.</p>`);
 }
 
 export function parseHash() {
@@ -199,15 +227,27 @@ export function renderAccount() {
           ${S.config.publishUrl ? `<a class="menu-item" href="${esc(S.config.publishUrl)}" target="_blank" rel="noopener">Update the friends' site now</a>` : ''}
           <button class="menu-item" data-action="refresh">Reload from Google Drive</button>
           <button class="menu-item" data-action="signout">Sign out</button>
+          ${drive.lasting() ? '<button class="menu-item" data-action="signout-all">Sign out all devices</button>' : ''}
         </div>
       </details>`;
-    el.querySelector('[data-action="signout"]').onclick = () => {
-      drive.signOut();
+    const forget = () => {
       S.shop?.reset();
       S.plan?.reset();
       saved.set('conf.aisle', null);
       saved.set('conf.pantry', null);
       location.reload();
+    };
+    el.querySelector('[data-action="signout"]').onclick = () => { drive.signOut(); forget(); };
+    const all = el.querySelector('[data-action="signout-all"]');
+    if (all) all.onclick = async () => {
+      const yes = await ask({
+        title: 'Sign out all devices?',
+        body: 'Every device signed in with this Google account has to sign in again, this one too. It can take up to an hour before a device that is open now loses access. Claude stays connected.',
+        actions: [{ label: 'Cancel', value: false }, { label: 'Sign out all', value: true, primary: true }],
+      });
+      if (!yes) return;
+      try { await drive.signOutAll(); } catch (e) { toast(e.message); return; }
+      forget();
     };
     el.querySelector('[data-action="refresh"]').onclick = async () => {
       el.querySelector('details').open = false;

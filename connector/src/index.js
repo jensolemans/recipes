@@ -12,18 +12,24 @@
 //
 // The site's sign-in works without cookies or window.opener, so it survives
 // Safari's tracking rules and the home-screen app:
-//   1. The site makes a random login id, opens /auth/start?login=<id> in a new
-//      window and asks /auth/redeem every few seconds.
+//   1. The site makes a random secret, keeps it on the device and opens
+//      /auth/start?challenge=<sha256 of the secret> in a new window.
 //   2. Google sends the window back to /auth/callback, which stores Google's
-//      key and leaves a device pass for that login id.
-//   3. /auth/redeem hands the pass to the site once. The site keeps it and
-//      trades it for access keys at /auth/token.
+//      key, makes a one-time code and sends the window on to the site with it.
+//   3. The site trades secret and code at /auth/redeem for a device pass, and
+//      the pass for access keys at /auth/token. Where the window cannot reach
+//      the secret (a home-screen app with storage of its own), it shows the
+//      code to type in the app.
 //
-// KV (binding AUTH):
-//   state:<state>   -> login id, while Google's page is open (10 min)
-//   login:<id>      -> { pass, email, name } until the site picks it up (10 min)
-//   user:<email>    -> Google's refresh token, encrypted with TOKEN_KEY
-//   pass:<sha256>   -> { email, name, created } per signed-in device
+// KV (binding AUTH). Nothing here is asked for before it is written: KV can
+// remember "not there" for a minute.
+//   start:<state>            -> { challenge, origin }, while Google's page is open (10 min)
+//   code:<challenge>:<code>  -> { email, name, at } until the site trades it in (10 min)
+//   user:<email>             -> Google's refresh token, encrypted with TOKEN_KEY
+//   device:<sha256 of pass>  -> { email, name, created, used } per signed-in
+//                               device; gone after 180 days without use
+//   ended:<email>            -> when all devices were signed out: passes from
+//                               a sign-in before then no longer work
 // KV (binding OAUTH_KV): Claude's clients, grants and tokens, run by the library.
 
 import { OAuthProvider, AuthorizationError, CimdFetchError, authorizationErrorRedirect } from '@cloudflare/workers-oauth-provider';
@@ -38,6 +44,11 @@ const TEN_MIN = 600;
 const ID_RE = /^[A-Za-z0-9_-]{32,64}$/;
 
 const DAY = 86400;
+// A device stays signed in while it is used; half a year idle and it signs in again.
+const PASS_TTL = 180 * DAY;
+// The one-time code: 8 characters that are hard to mix up when typed over.
+const CODE_CHARS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const CODE_RE = /^[2-9A-HJ-NP-Z]{8}$/;
 
 const site = {
   async fetch(req, env) {
@@ -137,12 +148,12 @@ Access goes to <strong>${esc(d.redirectHost)}</strong>.</p>${local}
 // ---------------------------------------------------------------- sign-in
 
 async function start(url, env) {
-  const login = url.searchParams.get('login') || '';
+  const challenge = url.searchParams.get('challenge') || '';
   const origin = url.searchParams.get('origin') || '';
-  if (!ID_RE.test(login)) return page('Sign-in link is broken', 'Go back to the recipes and tap Sign in again.', 400);
+  if (!ID_RE.test(challenge)) return page('Reload the recipes first', 'The recipes site has a new version. Go back to it, reload the page and tap Sign in again.', 400);
   if (!allowedOrigins(env).includes(origin)) return page('Unknown site', 'This sign-in only works from the recipes site.', 400);
   const state = randomId();
-  await env.AUTH.put(`state:${state}`, login, { expirationTtl: TEN_MIN });
+  await env.AUTH.put(`start:${state}`, JSON.stringify({ challenge, origin }), { expirationTtl: TEN_MIN });
   return Response.redirect(googleUrl(url, env, state, url.searchParams.get('hint')), 302);
 }
 
@@ -166,21 +177,25 @@ function googleUrl(url, env, state, hint) {
 // and Claude connecting (the library's state, bound to this browser).
 async function callback(req, url, env) {
   const state = url.searchParams.get('state') || '';
-  const login = ID_RE.test(state) ? await env.AUTH.get(`state:${state}`) : null;
-  if (login) return siteCallback(url, env, state, login);
+  const started = ID_RE.test(state) ? await env.AUTH.get(`start:${state}`) : null;
+  if (started) return siteCallback(url, env, state, JSON.parse(started));
   return claudeCallback(req, url, env);
 }
 
-async function siteCallback(url, env, state, login) {
-  await env.AUTH.delete(`state:${state}`);
+async function siteCallback(url, env, state, { challenge, origin }) {
+  await env.AUTH.delete(`start:${state}`);
   if (url.searchParams.get('error')) return page('Sign-in cancelled', 'Nothing changed. Go back to the recipes to try again.');
   const who = await googleSignIn(url, env, 'Go back to the recipes and try again.');
   if (who instanceof Response) return who;
-  const pass = randomId();
-  await env.AUTH.put(`pass:${await sha256(pass)}`, JSON.stringify({ email: who.email, name: who.name, created: Date.now() }));
-  await env.AUTH.put(`login:${login}`, JSON.stringify({ pass, email: who.email, name: who.name }), { expirationTtl: TEN_MIN });
-  return page('Signed in', 'You can close this window and go back to the recipes.', 200, true);
+  const code = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => CODE_CHARS[b % 32]).join('');
+  await env.AUTH.put(`code:${challenge}:${code}`, JSON.stringify({ ...who, at: Date.now() }), { expirationTtl: TEN_MIN });
+  // After the #, so the code stays in the browser and out of server logs.
+  const back = `${siteAddress(env, origin)}#/signed-in?${new URLSearchParams({ code, challenge })}`;
+  return new Response(null, { status: 302, headers: { Location: back, 'Cache-Control': 'no-store' } });
 }
+
+/** The site's address for an allowed origin: the published site, or the local preview. */
+const siteAddress = (env, origin) => (new URL(env.SITE_URL).origin === origin ? env.SITE_URL : `${origin}/`);
 
 async function claudeCallback(req, url, env) {
   const oauth = env.OAUTH_PROVIDER;
@@ -250,22 +265,35 @@ async function canEditFolder(env, accessToken) {
   return f.capabilities?.canEdit === true;
 }
 
-/** The site asks here until the sign-in window is done. Hands the pass out once. */
+/** Trades the one-time code and the secret this sign-in started with for a device pass, once. */
 async function redeem(req, env) {
-  const { login } = await body(req);
-  if (!ID_RE.test(login || '')) return json({ error: 'bad_request' }, 400);
-  const found = await env.AUTH.get(`login:${login}`);
-  if (!found) return json({ waiting: true }, 202);
-  await env.AUTH.delete(`login:${login}`);
-  return json(JSON.parse(found));
+  const { secret, code } = await body(req);
+  if (typeof secret !== 'string' || !ID_RE.test(secret) || typeof code !== 'string' || !CODE_RE.test(code)) return json({ error: 'code' }, 400);
+  const name = `code:${await sha256(secret)}:${code}`;
+  const found = await env.AUTH.get(name);
+  if (!found) return json({ error: 'code' }, 400);
+  await env.AUTH.delete(name);
+  const who = JSON.parse(found);
+  const pass = randomId();
+  await keepPass(env, await sha256(pass), { email: who.email, name: who.name, created: who.at });
+  return json({ pass, email: who.email, name: who.name });
 }
+
+/** Stores a device's pass, or gives it another 180 days. */
+const keepPass = (env, hash, device) => env.AUTH.put(`device:${hash}`, JSON.stringify({ ...device, used: Date.now() }), { expirationTtl: PASS_TTL });
 
 /** Trades a device pass for a fresh one-hour Google access key. */
 async function token(req, env) {
-  const device = await passInfo(req, env);
+  const { pass } = await body(req);
+  const device = await passInfo(pass, env);
   if (!device) return json({ error: 'signin', message: 'This device is signed out. Sign in again.' }, 401);
   try {
     const t = await googleAccess(env, device.email, true);
+    // Once a day is enough to keep the pass going; a missed write is made up next time.
+    if (Date.now() - device.used > DAY * 1000) {
+      const { hash, ...kept } = device;
+      await keepPass(env, hash, kept).catch((e) => console.error('pass not renewed', e.message));
+    }
     return json({ access_token: t.token, expires_in: Math.round((t.expires - Date.now()) / 1000), email: device.email, name: device.name });
   } catch (e) {
     if (e.code === 'signin') return json({ error: 'signin', message: `${e.message} Sign in again.` }, 401);
@@ -310,17 +338,28 @@ export async function googleAccess(env, email, fresh = false) {
   return out;
 }
 
+/** Signs out this device, or with `all` every device of this account. Claude stays connected. */
 async function signout(req, env) {
-  const { pass } = await body(req);
-  if (typeof pass === 'string' && pass) await env.AUTH.delete(`pass:${await sha256(pass)}`);
+  const { pass, all } = await body(req);
+  const device = await passInfo(pass, env);
+  if (all) {
+    if (!device) return json({ error: 'signin', message: 'This device is signed out. Sign in again first.' }, 401);
+    // Older passes run out by themselves within PASS_TTL, so this may too.
+    await env.AUTH.put(`ended:${device.email}`, String(Date.now()), { expirationTtl: PASS_TTL + DAY });
+  }
+  if (device) await env.AUTH.delete(`device:${device.hash}`);
   return json({ ok: true });
 }
 
-async function passInfo(req, env) {
-  const { pass } = await body(req);
+/** The device a pass belongs to, or null when the pass is unknown or ended. */
+async function passInfo(pass, env) {
   if (typeof pass !== 'string' || !ID_RE.test(pass)) return null;
-  const v = await env.AUTH.get(`pass:${await sha256(pass)}`);
-  return v ? JSON.parse(v) : null;
+  const hash = await sha256(pass);
+  const v = await env.AUTH.get(`device:${hash}`);
+  if (!v) return null;
+  const device = JSON.parse(v);
+  const ended = Number(await env.AUTH.get(`ended:${device.email}`)) || 0;
+  return device.created > ended ? { ...device, hash } : null;
 }
 
 // Google asks for a privacy policy before the sign-in may leave Testing.
@@ -359,8 +398,8 @@ async function body(req) {
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-function page(title, text, status = 200, close = false) {
-  return new Response(pageHtml(title, `<p>${esc(text)}</p>${close ? '<script>setTimeout(()=>window.close(),800)</script>' : ''}`), {
+function page(title, text, status = 200) {
+  return new Response(pageHtml(title, `<p>${esc(text)}</p>`), {
     status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
   });
 }
