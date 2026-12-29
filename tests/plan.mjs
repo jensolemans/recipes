@@ -42,7 +42,7 @@ export default async function () {
     ok((await page.textContent('#toast')).includes('for 4'), 'Save puts the recipe in Saved for 4, no questions');
     ok(await until(() => planJson().saved.length === 1, 'saved'), 'and writes config/plan.json');
     ok(await page.$eval('#save-btn', (b) => b.dataset.state === 'saved'), 'the bookmark then shows it is saved');
-    const row = await page.$$eval('#scaler, #action-btns > *:not(.is-over)', (els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+    const row = await page.$$eval('#scaler, #action-btns > *:not(.is-over):not(#cook-btn)', (els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
     ok(new Set(row).size === 1, `on a phone the servings and buttons share one row (${row.join(', ')})`);
     ok(await page.$eval('#action-btns', (r) => r.scrollWidth <= r.clientWidth), 'and nothing sticks out of it');
 

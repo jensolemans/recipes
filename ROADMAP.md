@@ -129,11 +129,9 @@ Mostly front end, quick wins, used every week.
   Add to list sheet, where shopping is decided. Chapters in recipes should
   be components that can be made separately (see `ISSUES.md`), which the
   cooklang-recipe skill takes care of.
-- [ ] **Cook mode people find.** Friends stay on the recipe page and never
-  open cook mode: the button is one round icon among others, and on phones it
-  is below the first screen. Make Cook the obvious next step, for example a
-  labelled button pinned at the bottom on phones. Start with mockups of the
-  recipe page on phone and desktop.
+- [x] **Cook mode people find.** Start cooking is a labelled button: beside
+  the servings on a computer, always pinned at the bottom on phones. It was
+  one round icon among others, below the first screen on phones.
 - [x] **Photos in steps.** Each step can have its own photo, shown in the
   method, large in cook mode and full screen with zoom. Files next to the
   recipe with Cooklang's step numbers (`spanakopita.3.2.jpg`: section 3,

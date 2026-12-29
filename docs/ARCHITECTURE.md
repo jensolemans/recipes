@@ -103,7 +103,7 @@ Change photo (signed in, with Drive), which asks in the same popup where the
 photo comes from (`openPhotoChoice`): the picked photo shows dimmed with a
 spinner on the page while it saves. The recipe's buttons stay on one row
 (`fitActions` in `recipe.js`): the last ones that do not fit go under ⋯,
-which only shows then. The editor keeps unsaved work as a draft on the
+which only shows then; Start cooking never does. The editor keeps unsaved work as a draft on the
 device.
 
 Ingredients "As written" on a recipe with two or more `== Section ==`
@@ -139,7 +139,9 @@ them.
 
 ### Cook mode (`cook.js`)
 
-The recipe page's chef hat button opens it. Step 0 is the mise en place
+The recipe page's Start cooking button opens it: beside the servings on a
+computer, pinned at the bottom up to 900 px wide (above the tab bar, with
+running timers above it; `#cook-btn` in `recipe.css`). Step 0 is the mise en place
 (servings, ingredients and tools as ticks, shared with the recipe page), then
 one step at a time (swipe or buttons, arrow keys) or all steps in one column,
 where the current step snaps to the top with the next one half faded below

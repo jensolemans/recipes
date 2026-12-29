@@ -35,8 +35,8 @@
 .source { font-size: 14px; color: var(--muted); margin: 0 0 18px; }
 .recipe-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 /* The buttons stay on one row; what does not fit goes under ⋯ (fitActions in recipe.js).
-   Beside the servings while there is room for cook mode, one more and ⋯; else under them, on phones too. */
-.action-btns { display: flex; align-items: center; gap: 8px; flex: 1 1 0; min-width: 148px; }
+   Beside the servings while there is room for Start cooking, one more and ⋯; else under them. */
+.action-btns { display: flex; align-items: center; gap: 8px; flex: 1 1 0; min-width: 280px; }
 .action-btns > * { flex: none; }
 .action-btns .is-over { display: none; }
 .scaler {
@@ -53,11 +53,33 @@
   font-size: 22px; line-height: 1; cursor: pointer; font-weight: 600;
 }
 .step-btn:disabled { opacity: .4; cursor: default; }
-/* Cook mode, shopping list and edit: round icons as tall as the servings pill */
+/* Start cooking: labelled, as tall as the servings pill */
+#cook-btn { min-height: 48px; padding: 0 22px 0 18px; gap: 8px; font-size: 16px; }
+#cook-btn svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+/* Phones and tablets: pinned at the bottom, above the tab bar when there is one.
+   The page fades out behind it, and running timers sit above it. */
+@media screen and (max-width: 900px) {
+  body:has(#cook-btn) {
+    --cook-pin: calc(var(--tabbar-h, env(safe-area-inset-bottom)) + 12px);
+    padding-bottom: calc(var(--cook-pin) + 50px);
+  }
+  #cook-btn {
+    position: fixed; bottom: var(--cook-pin); left: 0; right: 0; z-index: 15; margin: 0 auto;
+    width: min(480px, calc(100% - 32px)); min-height: 50px; font-size: 17px; box-shadow: var(--shadow);
+  }
+  #cook-btn:hover { opacity: 1; }
+  .recipe::after {
+    content: ""; position: fixed; left: 0; right: 0; bottom: 0; z-index: 14; height: calc(var(--cook-pin) + 74px);
+    background: linear-gradient(transparent, var(--paper) 36px); pointer-events: none;
+  }
+  body:has(#cook-btn) .timers { bottom: calc(var(--cook-pin) + 62px); }
+  .action-btns { min-width: 142px; }
+}
+/* Shopping list, edit and the others: round icons */
 .recipe-actions .icon-btn { width: 48px; min-height: 48px; padding: 0; }
 /* the see-through ones can be a bit narrower, so share fits on one row beside a changed scale */
 .recipe-actions .btn-quiet.icon-btn { width: 42px; }
-/* the shared .icon-btn further down is see-through; cook mode stays the one black button */
+/* Start cooking stays the one black button */
 .recipe-actions .btn-primary, .recipe-actions .btn-primary:hover { background: var(--strong); color: var(--on-strong); }
 .icon-btn svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 /* Add to shopping list: the check or arrow in the basket's corner pokes out of the icon box */
