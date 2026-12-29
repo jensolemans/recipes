@@ -9,6 +9,8 @@
 //   the sign-in never runs out.
 // - Without it: Google Identity Services token flow, one hour at a time.
 
+import { askCode } from './ui.js';
+
 const API = 'https://www.googleapis.com/drive/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
 const SCOPE = 'https://www.googleapis.com/auth/drive';
@@ -17,6 +19,7 @@ const FILE_FIELDS = 'id,name,mimeType,md5Checksum,modifiedTime,parents,trashed,t
 const STORE_KEY = 'recipes.session';
 
 const PASS_KEY = 'recipes.pass';
+const PENDING_KEY = 'recipes.signin';
 
 let clientId = '';
 let authUrl = '';
@@ -44,6 +47,7 @@ export function configure(id, auth = '') {
   clientId = id || '';
   authUrl = (auth || '').replace(/\/+$/, '');
   pass = authUrl ? passStore.get() : '';
+  if (authUrl) prepare();
   const saved = store.get();
   // With a pass an old token is still worth keeping for the name and email:
   // the first Drive call trades the pass for a fresh one.
@@ -119,44 +123,113 @@ export async function signIn() {
   });
 }
 
-// Sign-in through the Worker. The window goes to Google and back to the
-// Worker, which leaves a pass for this login id; this page asks for it every
-// couple of seconds. No cookies or window.opener, so it also works in Safari
-// and the home-screen app.
-let waiting = null; // the login in progress: { login, reject }
+// Sign-in through the Worker. This device keeps a random secret and sends
+// only its hash. The window goes to Google, the Worker and then back to this
+// site (#/signed-in) with a one-time code; secret and code together get the
+// pass. The window does that itself when it finds the secret, and this page
+// sees the pass appear. A home-screen app may not share its storage with the
+// window: then the window shows the code, to type in here. No cookies or
+// window.opener, so it also works in Safari.
+const pending = {
+  get() { try { return JSON.parse(localStorage.getItem(PENDING_KEY) || 'null'); } catch { return null; } },
+  set(v) { try { v ? localStorage.setItem(PENDING_KEY, JSON.stringify(v)) : localStorage.removeItem(PENDING_KEY); } catch { /* private mode: type the code */ } },
+};
+const SIGNIN_TIME = 10 * 60_000; // as long as the Worker keeps the code
+let waiting = null; // the sign-in in progress: { secret, reject }
+
+// Made ahead of time: hashing takes a moment, and the window may only open
+// straight from the tap.
+let next = null;
+async function prepare() {
+  const secret = randomId();
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret));
+  next = { secret, challenge: b64url(new Uint8Array(hash)) };
+}
+
+const post = (path, data) => fetch(`${authUrl}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+
+/** Trades the one-time code for this device's pass. Throws a message to show when it cannot. */
+async function collect(secret, code) {
+  let res;
+  try { res = await post('/auth/redeem', { secret, code }); } catch { throw new Error('No connection. Check yours and try again.'); }
+  if (res.status === 400) throw new Error('This code is not right, or it ran out.');
+  if (!res.ok) throw new Error('The recipes server did not answer. Try again in a moment.');
+  const got = await res.json();
+  pass = got.pass;
+  passStore.set(pass);
+  hint.set(got.email);
+  pending.set(null);
+}
+
+/**
+ * The sign-in window came back to the site. Finishes here when this browser
+ * started the sign-in; returns false when it did not (or keeps its storage
+ * apart), so the code has to be typed in where it was started.
+ */
+export async function finishSignIn(code, challenge) {
+  const p = pending.get();
+  if (!p || p.challenge !== challenge || p.until < Date.now()) return false;
+  await collect(p.secret, code);
+  return true;
+}
 
 async function signInWorker() {
-  const login = randomId();
-  const q = new URLSearchParams({ login, origin: location.origin });
+  if (!next) await prepare();
+  const { secret, challenge } = next;
+  next = null;
+  prepare();
+  const until = Date.now() + SIGNIN_TIME;
+  const before = passStore.get();
+  pending.set({ secret, challenge, until });
+  const q = new URLSearchParams({ challenge, origin: location.origin });
   if (hint.get()) q.set('hint', hint.get());
   // Open the window before anything else: only a tap may open it.
   const win = window.open(`${authUrl}/auth/start?${q}`, 'recipes-signin', 'width=480,height=640');
-  if (!win) throw new Error('Your browser blocked the Google sign-in window. Tap again to try once more.');
+  if (!win) {
+    pending.set(null);
+    throw new Error('Your browser blocked the Google sign-in window. Tap again to try once more.');
+  }
   // A second tap starts over; the first one stops quietly.
   waiting?.reject(Object.assign(new Error('Sign-in started again.'), { quiet: true }));
   let stop;
   const stopped = new Promise((_, reject) => { stop = reject; });
   stopped.catch(() => {}); // only ever read through the race below
-  waiting = { login, reject: stop };
+  waiting = { secret, reject: stop };
+
+  // Room to type the code: at once in the home-screen app (behind the
+  // window), elsewhere when this page is looked at again and still waits.
+  let asking = false;
+  let closeAsk = () => {};
+  let typed = false;
+  const offerCode = () => {
+    if (asking) return;
+    asking = true;
+    closeAsk = askCode({
+      submit: async (code) => { await collect(secret, code); typed = true; },
+      cancel: () => stop(Object.assign(new Error('Sign-in was cancelled.'), { quiet: true })),
+    });
+  };
+  let lookTimer;
+  const looked = () => { clearTimeout(lookTimer); lookTimer = setTimeout(() => {
+    if (document.hasFocus() && passStore.get() === before && !document.querySelector('dialog[open]')) offerCode();
+  }, 1500); };
+  if (matchMedia('(display-mode: standalone)').matches || /** @type {any} */ (navigator).standalone) offerCode();
+  window.addEventListener('focus', looked);
   try {
-    const until = Date.now() + 5 * 60_000;
-    let got = null;
-    while (!got) {
-      await Promise.race([stopped, new Promise((r) => setTimeout(r, 1500))]);
+    while (!typed && passStore.get() === before) {
       if (Date.now() > until) throw Object.assign(new Error('Sign-in timed out. Tap Sign in to try again.'), { quiet: true });
-      let res;
-      try { res = await fetch(`${authUrl}/auth/redeem`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ login }) }); } catch { continue; } // offline for a moment
-      if (res.status === 200) got = await res.json();
+      await Promise.race([stopped, new Promise((r) => setTimeout(r, 300))]);
     }
-    pass = got.pass;
-    passStore.set(pass);
-    hint.set(got.email);
-    session = { token: '', expires: 0, email: got.email, name: got.name };
+    if (!typed) pass = passStore.get();
+    session = { token: '', expires: 0, email: hint.get(), name: '' };
     await refresh();
     try { win.close(); } catch { /* not ours to close any more */ }
     return session;
   } finally {
-    if (waiting?.login === login) waiting = null;
+    window.removeEventListener('focus', looked);
+    clearTimeout(lookTimer);
+    closeAsk();
+    if (waiting?.secret === secret) { waiting = null; pending.set(null); }
   }
 }
 
@@ -164,7 +237,7 @@ async function signInWorker() {
 let refreshing = null;
 function refresh() {
   refreshing ||= (async () => {
-    const res = await fetch(`${authUrl}/auth/token`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pass }) });
+    const res = await post('/auth/token', { pass });
     const t = await res.json().catch(() => ({}));
     if (res.status === 401) {
       pass = ''; passStore.set(null);
@@ -192,8 +265,23 @@ export async function publish() {
 }
 
 function randomId() {
-  const b = crypto.getRandomValues(new Uint8Array(32));
+  return b64url(crypto.getRandomValues(new Uint8Array(32)));
+}
+
+function b64url(b) {
   return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/** Ends every device's pass for this account, this one included. Throws when it could not. */
+export async function signOutAll() {
+  let res;
+  try { res = await post('/auth/signout', { pass, all: true }); } catch { throw new Error('No connection, so nothing was signed out. Try again later.'); }
+  if (!res.ok) {
+    const t = await res.json().catch(() => ({}));
+    throw new Error(t.message || 'The recipes server did not answer, so nothing was signed out.');
+  }
+  pass = ''; // already ended
+  signOut();
 }
 
 export function signOut() {
