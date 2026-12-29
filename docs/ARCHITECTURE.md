@@ -146,10 +146,6 @@ at once (`textInDrive`, `savePhoto`), so when the photo fails, saving again
 only does the rest: a new recipe is by then an existing one. A move or rename
 also goes to the plan and the shopping list (`repath`).
 
-After a change the site asks the connector to start a publish
-(`drive.publish`), and the message says whether friends see it in minutes or
-at the next scheduled update.
-
 ### Cook mode (`cook.js`)
 
 The recipe page's Start cooking button opens it: beside the servings on a
@@ -279,8 +275,8 @@ Paste photo / Photo link add the photo.
 
 `publish.yml`: runs the tests (`test.yml`), then downloads the recipes and
 `config/aisle.conf` with rclone (service account, read only), runs build.py
-and deploys to GitHub Pages. It runs on a push to main, when the connector
-starts it after a save, and on a schedule. Every run tests first, so code
+and deploys to GitHub Pages. It runs on a push to main, by hand (Run
+workflow) and on a schedule. Every run tests first, so code
 that failed its tests is never published; while main is broken, recipe
 changes wait too. The schedule asks for every hour, but GitHub runs it about
 every 6 hours, sometimes 18. A newer run replaces one still going. Runs keep
@@ -325,11 +321,6 @@ place, refused when the version changed or the house style fails:
 of a step; `src/photo.js`, resized by the Images binding) and page_photos
 (the photo per step in a web page's recipe data). Setup in
 `connector/README.md`.
-
-After a save, by Claude or on the site (`POST /publish` with the device's
-pass), it starts `publish.yml` on GitHub (`src/publish.js`), so friends see
-the change within minutes. That needs the secret `GITHUB_TOKEN`; without it
-only the schedule publishes.
 
 Step photos: save_recipe renames them when their step moved and refuses when
 a step with a photo is gone, unless told to drop it (then the photo goes to

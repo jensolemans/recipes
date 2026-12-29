@@ -88,9 +88,6 @@ const good = fs.readFileSync(new URL('../../tests/fixtures/recipes/05 Mains/Curr
 const save = async (args) => text(await call('tools/call', { name: 'save_recipe', arguments: args }));
 t = await save({ path: '05 Mains/Curry/dal_tadka', text: good });
 let made = (await drv()).find((f) => f.name === 'dal_tadka.cook');
-const publishes = () => fetch('http://localhost:8799/publishes').then((x) => x.json());
-for (let i = 0; i < 20 && !(await publishes()); i++) await new Promise((res) => { setTimeout(res, 100); });
-ok(await publishes() === 1, 'a save starts one publish, reading starts none');
 ok(t.startsWith('Saved the new recipe 05 Mains/Curry/dal_tadka.cook') && made?.parents[0] === 'F5C' && made.body === good, 'save_recipe makes a new recipe in the folder', t);
 ok(t.includes('Add photo: https://jensolemans.github.io/recipes/#/edit/05%20Mains/Curry/dal_tadka') && t.includes('time in the text without'), 'new recipe: Add photo link and style notes', t);
 t = text(await call('tools/call', { name: 'find_recipes', arguments: { folder: '05 Mains/Curry' } }));

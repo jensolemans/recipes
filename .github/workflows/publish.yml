@@ -9,9 +9,8 @@ name: Publish recipes
 # downloads and resizes what changed. A scheduled run publishes nothing when
 # nothing changed.
 #
-# The Worker (connector/) starts a run after every save. The schedule is for
-# changes made elsewhere: GitHub skips most of the hourly runs, so count on
-# every 6 hours or so, sometimes 18.
+# GitHub skips most of the hourly runs, so count on every 6 hours or so,
+# sometimes 18.
 
 on:
   schedule:

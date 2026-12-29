@@ -31,12 +31,6 @@ Before any new feature.
   everything at once and check Drive behind it. (Reading the folder already
   went from about 1.5 s to 0.5 s.)
 
-**Publishing**
-
-- [ ] **Switch on publishing after a save.** The connector can start a publish
-  after every save, so friends see changes within minutes. Left to do: make
-  the GitHub token (`connector/README.md`, step 5) and deploy the connector.
-
 ## 2. Next: the app itself
 
 - [ ] **Hands-on time and waiting time.** Chana masala says "8 h 50 min", but

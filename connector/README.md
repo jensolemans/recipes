@@ -56,18 +56,6 @@ sign in or change anything. View-only sharing is not enough.
    variables, Actions, Variables) with the Worker's address, and the same as
    `"authUrl"` in `local.json`. Then sign in once on each device.
 
-5. **Publish after a save** (optional). Lets the Worker start the publish
-   workflow, so friends see a change within minutes. On GitHub: Settings,
-   Developer settings, Fine-grained tokens, Generate new token. Repository
-   access: only `recipes`. Permissions: Actions, read and write. Then:
-
-   ```
-   npx wrangler secret put GITHUB_TOKEN
-   ```
-
-   The token runs out on the date you pick. After that saving still works,
-   but friends wait for GitHub's own schedule until you put in a new one.
-
 ## Connect Claude
 
 In claude.ai: Settings, Connectors, Add custom connector. Name `Recipes`,

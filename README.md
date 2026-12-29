@@ -18,13 +18,13 @@ The whole thing was vibe coded with [Claude Code](https://claude.com/claude-code
 ## How it is built
 
 - **No framework, no npm packages, no server.** Plain HTML, CSS and JavaScript, with the official Cooklang parser running in the browser.
-- **Free to run.** GitHub Pages hosts it, a GitHub Action rebuilds it from Drive after a save and a few times a day, and editing uses Google's free APIs with my own sign-in in the browser.
+- **Free to run.** GitHub Pages hosts it, a GitHub Action rebuilds it from Drive a few times a day, and editing uses Google's free APIs with my own sign-in in the browser.
 
 ## Who sees what
 
 | Who | Sees | Updated |
 |---|---|---|
-| Friends | A snapshot of the Drive folder | Within minutes of a save on the site or by Claude (once the connector has its GitHub key, see `connector/README.md`). Otherwise on GitHub's schedule: about every 6 hours, sometimes 18. Or right away with **Actions → Publish recipes → Run workflow** |
+| Friends | A snapshot of the Drive folder | About every 6 hours, sometimes 18 (GitHub's schedule), or right away with **Actions → Publish recipes → Run workflow** |
 | Me, signed in | The live Drive folder | Instantly |
 
 There is no server. Editing happens in the browser with my own Google sign-in, so only Google accounts that can edit the Drive folder can change anything. Anyone else who signs in stays read only.

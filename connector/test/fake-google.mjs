@@ -1,14 +1,13 @@
 // Fake Google sign-in, Google Drive and a recipe website, for testing the
 // Worker locally without touching the real Drive folder.
 // Usage: node fake-google.mjs <path to cooklint.py>   (run.mjs starts it)
-// Extra routes for the tests: /reset, /files, /publishes, /set-email?e=.
+// Extra routes for the tests: /reset, /files, /set-email?e=.
 import http from 'http';
 import fs from 'fs';
 import crypto from 'crypto';
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 let email = process.env.FAKE_EMAIL || 'jens.olemans@gmail.com';
 let refreshes = 0;
-let publishes = 0; // how often the publish workflow was started
 // Who the recipes folder is shared with (the owner is let in by ALLOWED_EMAILS). reader can only view.
 const editors = ['friend@gmail.com', 'reader@gmail.com'];
 
@@ -18,7 +17,6 @@ let files;
 let nextId;
 function reset() {
   nextId = 1;
-  publishes = 0;
   files = [
     { id: 'F5', name: '05 Mains', mimeType: FOLDER, parents: ['ROOT'] },
     { id: 'F5C', name: 'Curry', mimeType: FOLDER, parents: ['F5'] },
@@ -124,13 +122,6 @@ http.createServer(async (req, res) => {
   if (u.pathname === '/set-email') { email = u.searchParams.get('e'); return res.end('ok'); }
   if (u.pathname === '/reset') { reset(); return res.end('ok'); }
   if (u.pathname === '/files') { res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify(files)); }
-  if (u.pathname === '/publishes') return res.end(String(publishes));
-  if (u.pathname === '/github/repos/test/recipes/actions/workflows/publish.yml/dispatches') {
-    const good = req.method === 'POST' && req.headers.authorization === 'Bearer test-github' && JSON.parse(await read(req)).ref === 'main';
-    if (good) publishes++;
-    res.statusCode = good ? 204 : 401;
-    return res.end();
-  }
   if (u.pathname === '/token') {
     const p = new URLSearchParams(await read(req));
     res.setHeader('Content-Type', 'application/json');

@@ -5,7 +5,6 @@
 import { lint, rulesFrom } from './lint.js';
 import { followSteps, photoKey, stepPhotoFiles } from '../../app/js/steps.js';
 import { getPhoto, pageSteps } from './photo.js';
-import { startPublish } from './publish.js';
 import { stepsOf } from './steps.js';
 
 const DRIVE = 'https://www.googleapis.com/drive/v3';
@@ -127,16 +126,16 @@ export async function mcp(req, env, ctx, access) {
   const email = ctx.props?.email;
   const drive = new Drive(env, () => access(env, email));
   if (Array.isArray(msg)) {
-    const out = (await Promise.all(msg.map((m) => handle(m, drive, env, ctx)))).filter(Boolean);
+    const out = (await Promise.all(msg.map((m) => handle(m, drive, env)))).filter(Boolean);
     return out.length ? Response.json(out) : new Response(null, { status: 202 });
   }
-  const out = await handle(msg, drive, env, ctx);
+  const out = await handle(msg, drive, env);
   return out ? Response.json(out) : new Response(null, { status: 202 });
 }
 
 const rpc = (id, result, error) => Response.json(error ? { jsonrpc: '2.0', id, error } : { jsonrpc: '2.0', id, result });
 
-async function handle(msg, drive, env, ctx) {
+async function handle(msg, drive, env) {
   const { id, method, params = {} } = msg || {};
   if (id === undefined || id === null) return null; // a notification: nothing to answer
   const ok = (result) => ({ jsonrpc: '2.0', id, result });
@@ -155,7 +154,6 @@ async function handle(msg, drive, env, ctx) {
       if (!tool) return fail(-32602, `Unknown tool ${params.name}.`);
       try {
         const text = await RUN[tool.name](params.arguments || {}, drive, env);
-        if (!tool.annotations.readOnlyHint) ctx.waitUntil(startPublish(env));
         return ok({ content: [{ type: 'text', text }] });
       } catch (e) {
         if (!e.user) console.error(tool.name, e);
