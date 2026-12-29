@@ -25,7 +25,7 @@ import { t, ok, chromium, resetDrive } from './lib.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.dirname(HERE);
-const AREAS = ['viewer', 'cook', 'editor', 'signin', 'list', 'plan'];
+const AREAS = ['viewer', 'cook', 'photos', 'editor', 'signin', 'list', 'plan'];
 
 const args = process.argv.slice(2);
 const opt = (name) => { const i = args.indexOf(name); return i < 0 ? null : args.splice(i, 2)[1]; };

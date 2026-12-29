@@ -5,7 +5,8 @@ Usage: build.py RECIPES_DIR APP_DIR OUT_DIR [--keep-photos]
 
 Copies the web app from APP_DIR to OUT_DIR (naming the home-screen app in
 manifest.webmanifest after the site title) and writes:
-  data/recipes.json  every .cook file: path, source text, md5, modified time, image
+  data/recipes.json  every .cook file: path, source text, md5, modified time,
+                     image and step photos
   img/<id>.jpg       full-size photo (max 1600 px)
   thumb/<id>.jpg     card thumbnail (max 640 px)
   version.txt        a fingerprint of all of it except the build time, so the
@@ -23,6 +24,7 @@ which files changed in Drive after this build.
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -31,6 +33,9 @@ from pathlib import Path
 from PIL import Image, ImageOps
 
 IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".webp")
+# <recipe>.S.N.jpg is step N of section S, <recipe>.N.jpg step N of the whole
+# recipe, both counted from 1: how the Cooklang apps name them.
+STEP_NAME = re.compile(r"^(.+?)\.([1-9]\d*(?:\.[1-9]\d*)?)\.(jpe?g|png|webp)$", re.IGNORECASE)
 FULL_MAX = 1600
 THUMB_MAX = 640
 
@@ -57,6 +62,25 @@ def find_image(cook: Path) -> Path | None:
             if cand.exists():
                 return cand
     return None
+
+
+def step_photos(recipes_dir: Path) -> dict[Path, dict[str, Path]]:
+    """Step photos per recipe, as {recipe path without .cook: {"3.2": photo}}."""
+    found: dict[Path, dict[str, Path]] = {}
+    for p in sorted(recipes_dir.rglob("*")):
+        m = STEP_NAME.match(p.name)
+        if not m or not p.is_file():
+            continue
+        steps = found.setdefault(p.parent / m[1], {})
+        if m[2] not in steps or m[3].lower() in ("jpg", "jpeg"):
+            steps[m[2]] = p
+    return found
+
+
+def photo_ids(entry: dict) -> set[str]:
+    """Every photo a recipe in the index uses."""
+    ids = {s[0] for s in entry.get("steps", {}).values()}
+    return ids | {entry["image"]} if "image" in entry else ids
 
 
 def site_files(app_dir: Path) -> list[str]:
@@ -106,6 +130,18 @@ def build(recipes_dir: Path, app_dir: Path, out_dir: Path, keep_photos: bool = F
     shutil.copytree(app_dir, out_dir, dirs_exist_ok=True)
     stamp_service_worker(app_dir, out_dir)
 
+    def add_photo(src: Path, name: str) -> tuple[str, str] | None:
+        md5 = hashlib.md5(src.read_bytes()).hexdigest()
+        iid = image_id(name, md5)
+        try:
+            save_resized(src, out_dir / "img" / f"{iid}.jpg", FULL_MAX, 82)
+            save_resized(src, out_dir / "thumb" / f"{iid}.jpg", THUMB_MAX, 74)
+            return iid, md5
+        except Exception as exc:  # a broken photo should not break the site
+            print(f"warning: skipped image {src}: {exc}", file=sys.stderr)
+            return None
+
+    steps_of = step_photos(recipes_dir)
     recipes = []
     for cook in sorted(recipes_dir.rglob("*.cook")):
         rel = cook.relative_to(recipes_dir).with_suffix("").as_posix()
@@ -120,16 +156,14 @@ def build(recipes_dir: Path, app_dir: Path, out_dir: Path, keep_photos: bool = F
         }
         img = find_image(cook)
         if img is not None:
-            img_md5 = hashlib.md5(img.read_bytes()).hexdigest()
-            iid = image_id(rel, img_md5)
-            try:
-                save_resized(img, out_dir / "img" / f"{iid}.jpg", FULL_MAX, 82)
-                save_resized(img, out_dir / "thumb" / f"{iid}.jpg", THUMB_MAX, 74)
-                entry["image"] = iid
+            photo = add_photo(img, rel)
+            if photo:
+                entry["image"], entry["imageMd5"] = photo
                 entry["imageName"] = img.name
-                entry["imageMd5"] = img_md5
-            except Exception as exc:  # a broken photo should not break the site
-                print(f"warning: skipped image {img}: {exc}", file=sys.stderr)
+        steps = {k: add_photo(p, f"{rel}.{k}") for k, p in steps_of.get(cook.with_suffix(""), {}).items()}
+        steps = {k: v for k, v in steps.items() if v}
+        if steps:
+            entry["steps"] = steps
         recipes.append(entry)
 
     skip_top = {"config", "tools"}
@@ -163,7 +197,7 @@ def build(recipes_dir: Path, app_dir: Path, out_dir: Path, keep_photos: bool = F
         json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
     )
     if keep_photos:  # photos of recipes that are gone or got a new photo
-        used = {r["image"] for r in recipes if "image" in r}
+        used = {i for r in recipes for i in photo_ids(r)}
         for kind in ("img", "thumb"):
             for f in (out_dir / kind).glob("*.jpg"):
                 if f.stem not in used:

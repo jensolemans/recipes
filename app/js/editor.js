@@ -1,18 +1,20 @@
 // The editor (#/edit/<path>, #/new): the .cook text with a live preview,
 // snippets, a folder suggested from the course and tags, photos (paste, pick
-// or a link) and a draft kept on the device. Saves straight to Drive.
+// or a link) and a draft kept on the device. Also the photos themselves:
+// Change photo and the Step photos sheet. Saves straight to Drive.
 // Loaded when first opened.
 
 import * as drive from './drive.js';
 import { initParser, parseRecipe, readFrontmatter } from './cooklang.js';
 import { openPhotoChoice } from './choose.js';
-import { CLEAR_ICON, CLOSE_ICON, PASTE_ICON } from './icons.js';
+import { CLEAR_ICON, CLOSE_ICON, PASTE_ICON, PLUS_ICON } from './icons.js';
 import { goLive } from './live.js';
 import { go, parseHash, renderAccount, route, signInFlow, watchSession } from './app.js';
+import { followSteps, loadStepPhoto, photoKey, stepList } from './photos.js';
 import { factsList, recipeBody, refPath } from './recipe.js';
 import { S, makeEntry } from './state.js';
 import { ask, askText, toast } from './ui.js';
-import { $, $$, SKIP_TOP, chapterLabel, debounce, encPath, esc, fold, folderLabel, saved, slugify } from './util.js';
+import { $, $$, SKIP_TOP, chapterLabel, debounce, encPath, esc, fold, folderLabel, saved, slugify, wideBrowse } from './util.js';
 
 const TEMPLATE = (author) => `---
 title:
@@ -127,20 +129,25 @@ async function clipboardPhoto() {
   return null;
 }
 
-/** Asks for a dish photo: picked or taken, pasted, or from a link. Resolves with it, or null. */
-function choosePhoto(title, anchor) {
+/**
+ * Asks for a photo: picked or taken, pasted, or from a link. Resolves with
+ * it, null, or 'remove' (offered when `canRemove`). `say` shows what went wrong.
+ * @returns {Promise<Blob | null | 'remove'>}
+ */
+function choosePhoto(title, anchor, { canRemove = false, say = toast } = {}) {
   const dlg = $('#choose');
   let photo = null, link = false;
   const take = (blob) => { photo = blob; dlg.close(); };
   return new Promise((resolve) => {
     openPhotoChoice(anchor, title, {
       file: take,
+      remove: canRemove ? () => take('remove') : null,
       paste: async () => {
         let blob;
         try { blob = await clipboardPhoto(); } catch { blob = undefined; }
         if (blob) { take(blob); return; }
         dlg.close();
-        toast(blob === null
+        say(blob === null
           ? 'There is no photo on the clipboard. Right-click or long-press the photo on the recipe site and copy it first.'
           : 'This browser cannot read photos from the clipboard here. Press Ctrl+V while this window is open instead.');
       },
@@ -149,7 +156,7 @@ function choosePhoto(title, anchor) {
         if (!link) { resolve(photo); return; }
         const url = await askText({ title: 'Photo link', body: 'Paste the web address of the photo. Right-click or long-press the photo on the recipe site and copy the image address.', label: 'Photo address', placeholder: 'https://' });
         if (!url) { resolve(null); return; }
-        try { resolve(await photoFromLink(url)); } catch (err) { toast(err.message); resolve(null); }
+        try { resolve(await photoFromLink(url)); } catch (err) { say(err.message); resolve(null); }
       },
     });
   });
@@ -170,7 +177,7 @@ function showSaving(e, url) {
 /** Change photo under the recipe's Edit: saves the photo next to the recipe in Drive. */
 export async function changePhoto(e, anchor) {
   const picked = await choosePhoto(e.driveImage ? 'Change photo' : 'Add photo', anchor);
-  if (!picked) return;
+  if (!picked || picked === 'remove') return;
   const preview = URL.createObjectURL(picked);
   showSaving(e, preview);
   try {
@@ -202,6 +209,143 @@ export async function changePhoto(e, anchor) {
   // Draws the saved photo, or the old one back.
   if (parseHash().path === `/r/${e.path}`) route();
   URL.revokeObjectURL(preview);
+}
+
+// ---------- step photos ----------
+
+const extOf = (name) => name.slice(name.lastIndexOf('.'));
+const dropUrl = (p) => { if (p?.url?.startsWith('blob:')) URL.revokeObjectURL(p.url); };
+
+/** Saves a photo for one step, in place of the one it had. */
+async function saveStepPhoto(e, step, blob) {
+  const old = photoKey(e, step);
+  const had = old && e.stepPhotos[old];
+  const key = `${step.s}.${step.n}`;
+  const name = `${e.file}.${key}.jpg`;
+  let file;
+  if (had?.file) {
+    file = await drive.updateContent(had.file.id, blob, 'image/jpeg');
+    if (file.name !== name) file = await drive.moveRename(file.id, { name });
+    S.drive.files.delete(`${e.folder}/${had.file.name}`);
+  } else {
+    file = await drive.create(name, S.drive.folders.get(e.folder), blob, 'image/jpeg');
+  }
+  S.drive.files.set(`${e.folder}/${name}`, file);
+  dropUrl(had);
+  if (old) delete e.stepPhotos[old];
+  const url = URL.createObjectURL(blob);
+  e.stepPhotos[key] = { url, thumb: url, md5: file.md5Checksum, file };
+}
+
+async function removeStepPhoto(e, key) {
+  const p = e.stepPhotos[key];
+  if (p.file) {
+    await drive.trash(p.file.id);
+    S.drive.files.delete(`${e.folder}/${p.file.name}`);
+  }
+  dropUrl(p);
+  delete e.stepPhotos[key];
+}
+
+/**
+ * Renames the step photos after a save: to their step's new place (`keep`,
+ * from followSteps) and to the recipe's new name and folder. Returns them
+ * for the saved recipe. Goes by file ID, so two photos can swap names.
+ */
+async function moveStepPhotos(e, { keep, lost }, file, folder) {
+  const from = S.drive.folders.get(e.folder), to = S.drive.folders.get(folder);
+  const out = {}, listed = [];
+  let failed = 0;
+  for (const { key } of lost) await removeStepPhoto(e, key).catch(() => { failed++; });
+  for (const [key, next] of keep) {
+    const p = e.stepPhotos[key];
+    out[next] = p;
+    if (!p.file) continue;
+    const name = `${file}.${next}${extOf(p.file.name)}`;
+    if (name === p.file.name && folder === e.folder) continue;
+    try {
+      const moved = await drive.moveRename(p.file.id, { name, fromParent: from, toParent: to });
+      S.drive.files.delete(`${e.folder}/${p.file.name}`);
+      p.file = moved;
+      listed.push([`${folder}/${name}`, moved]);
+    } catch { failed++; }
+  }
+  for (const [path, f] of listed) S.drive.files.set(path, f);
+  return { photos: out, failed };
+}
+
+/** Step photos under the recipe's Edit: every step with a frame for its photo. */
+export async function openStepPhotos(e) {
+  await initParser();
+  const steps = stepList(parseRecipe(e.src, 1).recipe);
+  const dlg = $('#steps');
+  let changed = false;
+  let busy = null; // the step whose photo is being saved, and its preview
+  dlg.classList.toggle('is-wide', wideBrowse.matches);
+  dlg.innerHTML = `<div class="sheet-grab" aria-hidden="true"></div>
+    <button class="sheet-x item-x" aria-label="Close" title="Close">${CLOSE_ICON}</button>
+    <h2>Step photos</h2>
+    <p class="stepset-lede" id="stepset-say" role="status"></p>
+    <div class="stepset-list"></div>`;
+  const say = (msg = '') => {
+    $('#stepset-say', dlg).textContent = msg || (steps.length ? 'Tap a frame to add a photo to that step.' : 'This recipe has no steps yet.');
+    $('#stepset-say', dlg).classList.toggle('is-error', Boolean(msg));
+  };
+  const row = (step, i) => {
+    const key = photoKey(e, step);
+    const p = key && e.stepPhotos[key];
+    const url = busy?.step === step ? busy.url : p?.thumb;
+    return `<li><b>${step.n}</b><span>${esc(step.text)}</span>
+      <button type="button" class="stepset-slot${p || url ? ' has-photo' : ''}${busy?.step === step ? ' is-saving' : ''}${p && !url ? ' skeleton' : ''}" data-i="${i}"${busy ? ' disabled' : ''}
+        aria-label="${p ? 'Change' : 'Add'} the photo of step ${step.n}${step.section ? ` of ${esc(step.section)}` : ''}">${url ? `<img src="${esc(url)}" alt="">` : p ? '' : PLUS_ICON}</button></li>`;
+  };
+  const draw = () => {
+    let section = null;
+    const parts = [];
+    steps.forEach((step, i) => {
+      if (step.s !== section) parts.push(`${section === null ? '' : '</ol>'}${step.section ? `<h3>${esc(step.section)}</h3>` : ''}<ol>`);
+      section = step.s;
+      parts.push(row(step, i));
+    });
+    $('.stepset-list', dlg).innerHTML = parts.length ? `${parts.join('')}</ol>` : '';
+    $$('.stepset-slot', dlg).forEach((b) => { b.onclick = () => change(steps[Number(b.dataset.i)], b); });
+  };
+  const change = async (step, slot) => {
+    const key = photoKey(e, step);
+    const picked = await choosePhoto(`Photo of step ${step.n}`, slot, { canRemove: Boolean(key), say });
+    if (!picked || busy || !dlg.open) return;
+    say();
+    const remove = picked === 'remove';
+    busy = { step, url: remove ? e.stepPhotos[key].thumb : URL.createObjectURL(picked) };
+    draw();
+    try {
+      const blob = remove ? null : await resizeImage(picked);
+      await drive.renewIfNeeded();
+      if (remove) await removeStepPhoto(e, key); else await saveStepPhoto(e, step, blob);
+      changed = true;
+    } catch (err) {
+      say(err.message || 'The photo could not be saved.');
+      renderAccount();
+    }
+    if (!remove) URL.revokeObjectURL(busy.url);
+    busy = null;
+    if (dlg.open) {
+      draw();
+      /** @type {HTMLElement} */ ($(`[data-i="${steps.indexOf(step)}"]`, dlg))?.focus();
+    } else redraw();
+  };
+  const redraw = () => {
+    if (changed && parseHash().path === `/r/${e.path}`) route();
+    changed = false;
+  };
+  $('.item-x', dlg).onclick = () => dlg.close();
+  dlg.onclick = (ev) => { if (ev.target === dlg) dlg.close(); };
+  dlg.onclose = () => { if (!busy) redraw(); };
+  say();
+  draw();
+  dlg.showModal();
+  // The ones only in Drive so far.
+  Object.values(e.stepPhotos).forEach((p) => { if (!p.url) loadStepPhoto(p).then(() => { if (dlg.open && !busy) draw(); }, () => {}); });
 }
 
 export async function showEditor(rawPath) {
@@ -517,14 +661,14 @@ export async function showEditor(rawPath) {
     $('#del').onclick = async () => {
       const ok = await ask({
         title: `Delete ${e.title}?`,
-        body: 'The recipe file and its photo move to the Google Drive trash. You can restore them from there for 30 days.',
+        body: 'The recipe file and its photos move to the Google Drive trash. You can restore them from there for 30 days.',
         actions: [{ label: 'Keep recipe', value: false }, { label: 'Move to trash', value: true, danger: true }],
       });
       if (!ok) return;
       try {
         await drive.renewIfNeeded();
         await drive.trash(e.driveId);
-        if (e.driveImage) await drive.trash(e.driveImage.id).catch(() => {});
+        for (const f of [e.driveImage, ...Object.values(e.stepPhotos).map((p) => p.file)]) if (f) await drive.trash(f.id).catch(() => {});
         S.recipes.delete(e.path);
         S.dirty = false;
         dropDraft();
@@ -576,6 +720,20 @@ export async function showEditor(rawPath) {
     }
     const folderId = S.drive.folders.get(st.folder);
     if (!folderId) { toast('That category no longer exists in Google Drive. Reload and try again.'); return; }
+
+    // Step photos go by the step's number, so they follow their step. One
+    // whose step is gone goes too, after asking.
+    const follow = isNew ? { keep: [], lost: [] } : followSteps(e, stepList(parseRecipe(e.src, 1).recipe), stepList(p.recipe));
+    if (follow.lost.length) {
+      const n = follow.lost.length;
+      const which = follow.lost.map(({ step }) => (step ? `"${step.text.length > 60 ? `${step.text.slice(0, 60).trim()}…` : step.text}"` : '')).filter(Boolean).join(' and ');
+      const goOn = await ask({
+        title: n === 1 ? 'A step with a photo is gone' : `${n} steps with a photo are gone`,
+        body: `${which ? `It was: ${which} ` : ''}Saving moves ${n === 1 ? 'its photo' : 'their photos'} to the Google Drive trash.`,
+        actions: [{ label: 'Keep editing', value: false }, { label: 'Save', value: true, primary: true }],
+      });
+      if (!goOn) return;
+    }
 
     // Renew first, while we are still inside the tap, so the sign-in cannot
     // run out halfway through saving the recipe and its photo.
@@ -642,6 +800,8 @@ export async function showEditor(rawPath) {
       entry.driveId = meta.id;
       entry.driveImage = driveImage;
       S.recipes.set(newPath, entry);
+      const steps = isNew ? { photos: {}, failed: 0 } : await moveStepPhotos(e, follow, file, st.folder);
+      entry.stepPhotos = steps.photos;
       // Moved or renamed: the plan follows it.
       if (!isNew && newPath !== e.path) S.plan?.do({ t: 'repath', from: e.path, to: newPath, title: entry.title });
       if (S.drive) {
@@ -650,7 +810,8 @@ export async function showEditor(rawPath) {
       }
       S.dirty = false;
       dropDraft();
-      toast('Saved to Google Drive. Friends see it after the next hourly update.');
+      toast(steps.failed ? 'Saved, but not every step photo could be renamed. Check them under Edit, Step photos.'
+        : 'Saved to Google Drive. Friends see it after the next hourly update.');
       go(`#/r/${encPath(newPath)}`);
     } catch (err) {
       if (!err.quiet) toast(err.message || 'Saving failed.');

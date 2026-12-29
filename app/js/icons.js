@@ -71,6 +71,7 @@ export const CHEF_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M
 export const PLUS_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
 
 export const CHEVRON_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg>';
+export const STEPS_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" width="8" height="6.5" rx="1.5"/><rect x="3.5" y="13.5" width="8" height="6.5" rx="1.5"/><path d="M15 5.5h5.5M15 9h3.5M15 15h5.5M15 18.5h3.5"/></svg>';
 export const TRASH_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5"/></svg>';
 
 // toast + modal

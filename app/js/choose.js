@@ -6,7 +6,7 @@
 // A bottom sheet on phones, a small menu by the button on bigger screens.
 // Change photo asks where the photo comes from in the same popup.
 
-import { CHECK_ICON, CLOSE_ICON, FILE_ICON, LINK_ICON, OFFLINE_ICON, PASTE_ICON, PHOTO_ICON, SPARK_ICON } from './icons.js';
+import { CHECK_ICON, CLOSE_ICON, FILE_ICON, LINK_ICON, OFFLINE_ICON, PASTE_ICON, PHOTO_ICON, SPARK_ICON, STEPS_ICON, TRASH_ICON } from './icons.js';
 import { parseHash } from './app.js';
 import { editorView } from './lazy.js';
 import { S } from './state.js';
@@ -105,9 +105,10 @@ function show(dlg, anchor, pop) {
 }
 
 /**
- * Where the dish photo comes from, in the same popup as Edit. `on.file(file)`
+ * Where a photo comes from, in the same popup as Edit. `on.file(file)`
  * (also for Ctrl+V), `on.paste()` and `on.link()` run with the popup still
- * open; `on.closed()` once it is shut.
+ * open; `on.closed()` once it is shut. With `on.remove` there is a photo to
+ * take away too.
  */
 export function openPhotoChoice(anchor, title, on) {
   const dlg = $('#choose');
@@ -119,6 +120,7 @@ export function openPhotoChoice(anchor, title, on) {
     ${opt(true, 'type="button" data-photo="file"', PHOTO_ICON, 'Choose photo', 'Take one or pick it from this device.', 'button')}
     ${opt(false, 'type="button" data-photo="paste"', PASTE_ICON, 'Paste photo', 'Copy the photo on a recipe site first.', 'button')}
     ${opt(false, 'type="button" data-photo="link"', LINK_ICON, 'Photo link', 'Use the web address of a photo.', 'button')}
+    ${on.remove ? opt(false, 'type="button" data-photo="remove"', TRASH_ICON, 'Remove photo', 'It moves to the Google Drive trash.', 'button') : ''}
     <input type="file" id="pc-file" accept="image/*" hidden>
   </div>`;
   const input = $('#pc-file', dlg);
@@ -126,6 +128,7 @@ export function openPhotoChoice(anchor, title, on) {
   $('[data-photo="file"]', dlg).onclick = () => input.click();
   $('[data-photo="paste"]', dlg).onclick = on.paste;
   $('[data-photo="link"]', dlg).onclick = on.link;
+  if (on.remove) $('[data-photo="remove"]', dlg).onclick = on.remove;
   dlg.onpaste = (ev) => {
     const img = [...(ev.clipboardData?.files || [])].find((f) => f.type.startsWith('image/'));
     if (img) { ev.preventDefault(); on.file(img); }
@@ -158,7 +161,8 @@ export function openChoose(anchor, path, after = false, finish = false) {
   // Edit also takes a new photo, when Drive is there to save it to.
   const e = path && !after && !finish ? S.recipes.get(path) : null;
   const photo = e && S.live === 'on' && e.driveId
-    ? opt(false, 'type="button" data-pick="photo"', PHOTO_ICON, e.driveImage ? 'Change photo' : 'Add photo', 'Paste, pick or link a photo of the dish.', 'button') : '';
+    ? opt(false, 'type="button" data-pick="photo"', PHOTO_ICON, e.driveImage ? 'Change photo' : 'Add photo', 'Paste, pick or link a photo of the dish.', 'button')
+      + opt(false, 'type="button" data-pick="steps"', STEPS_ICON, 'Step photos', 'Show how a step is done.', 'button') : '';
   const title = after ? 'How did it go?' : path ? `Edit ${S.recipes.get(path)?.title || 'recipe'}` : 'New recipe';
   const sub = after ? 'Anything to change for next time?'
     : path ? 'How do you want to change it?' : 'How do you want to start?';
@@ -175,6 +179,7 @@ export function openChoose(anchor, path, after = false, finish = false) {
       if (a.dataset.pick === 'claude') connectorChecked = 0; // look again when the page comes back
       dlg.close();
       if (a.dataset.pick === 'photo' && e) editorView().then((v) => v.changePhoto(e, anchor));
+      if (a.dataset.pick === 'steps' && e) editorView().then((v) => v.openStepPhotos(e));
     };
   });
   show(dlg, anchor, pop);

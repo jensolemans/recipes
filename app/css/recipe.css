@@ -173,3 +173,40 @@ button.timer-chip:hover { background: var(--line); }
 .timer-clock { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .timer.is-done { background: var(--accent); color: var(--on-accent); animation: pulse 1s ease-in-out 3; }
 @keyframes pulse { 50% { transform: scale(1.03); } }
+
+/* ---------- step photos ---------- */
+/* Beside the step on bigger screens, under it on phones; a tap opens it full screen. */
+.step-photo {
+  display: block; width: 100%; aspect-ratio: 3 / 2; padding: 0; border: 0; border-radius: 12px; overflow: hidden;
+  background-color: var(--soft); cursor: zoom-in;
+}
+.step-photo img { width: 100%; height: 100%; object-fit: cover; }
+.step > .step-photo { grid-column: 2; }
+.step.is-done .step-photo { opacity: .38; }
+@media (min-width: 701px) {
+  .step:has(> .step-photo) { grid-template-columns: 36px minmax(0, 1fr) clamp(140px, 32%, 220px); column-gap: 16px; }
+  .step > .step-photo { grid-column: 3; border-radius: 10px; margin-top: 5px; }
+}
+
+/* full screen: the whole photo on black, whatever the theme */
+body:has(.viewer[open]) { overflow: hidden; }
+.viewer { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #000; color: #EDEDED; overflow: hidden; }
+.viewer[open] { animation: viewer-in .15s ease-out; }
+@keyframes viewer-in { from { opacity: 0; } }
+.viewer-in { position: absolute; inset: 0; display: grid; place-items: center; touch-action: none; cursor: zoom-in; user-select: none; -webkit-user-select: none; }
+.viewer.is-zoomed .viewer-in { cursor: grab; }
+.viewer.is-zoomed .viewer-in:active { cursor: grabbing; }
+/* a small photo grows to fill the screen too */
+.viewer-in img { width: 100vw; height: 100dvh; object-fit: contain; -webkit-touch-callout: none; }
+.viewer.is-easing img { transition: transform .2s ease-out; }
+.viewer-x {
+  position: absolute; top: max(12px, env(safe-area-inset-top)); right: 16px; width: 44px; height: 44px; border-radius: 50%; border: 0;
+  display: grid; place-items: center; background: rgba(40, 40, 40, .85); color: #fff; cursor: pointer;
+}
+.viewer-x svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.viewer-cap {
+  position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: 14px 20px max(18px, env(safe-area-inset-bottom)); text-align: center;
+  background: rgba(0, 0, 0, .6); font-size: 15px; pointer-events: none; transition: opacity .2s;
+}
+.viewer-cap small { display: block; color: #B5B5B5; font-size: 13px; }
+.viewer.is-zoomed .viewer-cap { opacity: 0; }
