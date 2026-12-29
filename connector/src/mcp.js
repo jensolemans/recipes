@@ -520,10 +520,10 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 /** "/05 Mains/dal/" -> "05 Mains/dal" */
 const clean = (p) => String(p || '').trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
 
-/** A link to the site ("...#/r/05%20Mains/dal?s=2") becomes its path. */
+/** A link to the site ("...#/r/05%20Mains/dal?s=2") becomes its path, a shared one (".../r/dal?s=2") its file name. */
 function fromSiteLink(s) {
   const m = s.match(/#\/(?:r|edit|cook)\/([^?#]+)/);
-  if (!m) return s;
+  if (!m) return s.match(/^https?:\/\/.*\/r\/([\w-]+)(?:\.html)?(?:[?#]|$)/)?.[1] ?? s;
   try { return decodeURIComponent(m[1]); } catch { return m[1]; }
 }
 

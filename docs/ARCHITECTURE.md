@@ -70,6 +70,18 @@ Routes: `#/` home, `#/r/<path>` recipe, `#/cook/<path>` cook mode,
 list, `#/plan` meal plan, `#/signed-in` where the Google sign-in window comes
 back (starts nothing else of the site).
 
+### Shared links (`share.js`, `r/`)
+
+A chat app never sees what comes after `#`, so Share gives the address of a
+small page per recipe, `r/<file name>`, with the scale as `?s=8`. build.py
+makes it: preview tags (photo, title, time and description) and a script that
+goes straight on to `#/r/<path>`. The link follows the file name, so it
+survives a move to another folder, not a rename. A recipe that is not published yet has
+no page; Share then gives its `#/r/` address, without a preview. `sw.js`
+leaves these pages to the network and offline goes to the recipe itself.
+`app/r/js/app.js` rescues devices that still have a `sw.js` from before these
+pages.
+
 ### Home (`home.js`)
 
 Search, then the folder button (firmer outline, the folder's name in bold:
@@ -246,6 +258,12 @@ so the signed-in app only downloads files that changed since the last build.
 not signed in to Drive, so every recipe's text is baked into this one file.
 Signed in, it is the starting point: only recipes whose md5 changed in Drive
 since are downloaded.
+
+`r/<name>.html` is the page behind a shared link (see Shared links); `page` in
+the index is its name. The photo in its tags is the full one, or the thumbnail
+when that is over 300 kB, which WhatsApp may leave out. The tags need
+whole addresses, from `SITE_URL` (the workflow asks GitHub Pages; `dev.py`
+uses localhost). `404.html` is for links to a recipe that is gone.
 
 With `--keep-photos`, resized photos already in OUT stay and only new ones
 are made; ones no recipe uses are removed. `version.txt` is a fingerprint of

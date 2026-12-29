@@ -1,11 +1,13 @@
 // Share: a bottom sheet on phones (QR code, link, ingredients, whole recipe
 // as text) and a centred card with a big QR code on bigger screens. The link
-// carries the scale. Loaded when first opened.
+// carries the scale and goes to the recipe's own small page (build.py), so a
+// chat shows its photo, title and time. Loaded when first opened.
 
 import { fmtDuration, fmtGrouped, fmtQuantity, shouldList } from './cooklang.js';
 import { qrSvg } from './qr.js';
 import { BULLETS_ICON, CLOSE_ICON, LINK_ICON, TEXT_ICON } from './icons.js';
 import { ingName } from './recipe.js';
+import { S } from './state.js';
 import { toast } from './ui.js';
 import { $, $$, esc, wide, wideBrowse } from './util.js';
 
@@ -52,10 +54,18 @@ function methodLines({ recipe }) {
   return out;
 }
 
+/** The link to share. A recipe that is not published yet has no page: then its address in the app. */
+function shareLink(path) {
+  const page = S.pages.get(path);
+  if (!page) return location.href;
+  const q = location.hash.indexOf('?');
+  return new URL(`r/${page}${q < 0 ? '' : location.hash.slice(q)}`, document.baseURI).href;
+}
+
 /** Opens the share options: a bottom sheet on phones, a card on bigger screens, both with a QR code. */
 export function openShare(e, parsed, size) {
   const dlg = $('#share');
-  const url = location.href;
+  const url = shareLink(e.path);
   const wide = wideBrowse.matches;
   const canShare = !wide && typeof navigator.share === 'function';
   const heading = size ? `${e.title} (${size})` : e.title;

@@ -9,6 +9,9 @@ manifest.webmanifest after the site title) and writes:
                      image and step photos
   img/<id>.jpg       full-size photo (max 1600 px)
   thumb/<id>.jpg     card thumbnail (max 640 px)
+  r/<name>.html      a small page per recipe that gives chat apps the photo,
+                     title and time of a link, and opens the recipe in the app
+  404.html           for links to a recipe that is gone
   version.txt        a fingerprint of all of it except the build time, so the
                      scheduled publish can tell that nothing changed
 
@@ -22,13 +25,17 @@ The md5 matches Google Drive's md5Checksum, so the signed-in editor can tell
 which files changed in Drive after this build.
 """
 import hashlib
+import html
 import json
 import os
 import re
 import shutil
 import sys
 import time
+import unicodedata
+from collections import Counter
 from pathlib import Path
+from urllib.parse import quote
 
 from PIL import Image, ImageOps
 
@@ -38,6 +45,7 @@ IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".webp")
 STEP_NAME = re.compile(r"^(.+?)\.([1-9]\d*(?:\.[1-9]\d*)?)\.(jpe?g|png|webp)$", re.IGNORECASE)
 FULL_MAX = 1600
 THUMB_MAX = 640
+PREVIEW_MAX = 300_000  # bytes; WhatsApp leaves out photos much bigger than this
 
 
 def image_id(rel_path: str, md5: str) -> str:
@@ -81,6 +89,94 @@ def photo_ids(entry: dict) -> set[str]:
     """Every photo a recipe in the index uses."""
     ids = {s[0] for s in entry.get("steps", {}).values()}
     return ids | {entry["image"]} if "image" in entry else ids
+
+
+def frontmatter(src: str) -> dict[str, str]:
+    """The plain "key: value" lines, read the way readFrontmatter in cooklang.js does."""
+    m = re.match(r"\ufeff?---\r?\n(.*?)\r?\n---", src, re.DOTALL)
+    out = {}
+    for line in m[1].splitlines() if m else []:
+        key, colon, value = line.partition(":")
+        if colon:
+            out[key.strip().lower()] = re.sub(r"""^(['"])(.*)\1$""", r"\2", value.strip())
+    return out
+
+
+def minutes(value: str | None) -> int | None:
+    """"1h10m", "45 minutes", "90" -> minutes, as parseDuration in cooklang.js."""
+    s = re.sub(r"\s+", "", value or "").lower()
+    if re.fullmatch(r"\d+(\.\d+)?", s):
+        return round(float(s))
+    found = re.findall(r"(\d+(?:\.\d+)?)(d|h|m)", s)
+    return round(sum(float(n) * {"d": 1440, "h": 60, "m": 1}[unit] for n, unit in found)) if found else None
+
+
+def time_text(fm: dict[str, str]) -> str:
+    """The total time as the site writes it: "1 h 10 min"."""
+    total = minutes(fm.get("time"))
+    if total is None:
+        total = (minutes(fm.get("prep time")) or 0) + (minutes(fm.get("cook time")) or 0)
+    if total and total % 1440 == 0:
+        return f"{total // 1440} day{'s' if total > 1440 else ''}"
+    h, m = divmod(total, 60)
+    return " ".join(([f"{h} h"] if h else []) + ([f"{m} min"] if m else []))
+
+
+def page_names(paths: list[str]) -> dict[str, str]:
+    """The name of each recipe's own page, r/<name>: its file name, so a link
+    still works after a move to another folder. Recipes that share a file name
+    get their whole path instead."""
+    def slug(s: str) -> str:
+        plain = unicodedata.normalize("NFD", s).encode("ascii", "ignore").decode().lower()
+        return re.sub(r"[^a-z0-9]+", "_", plain).strip("_") or "recipe"
+
+    names = {p: slug(p.rsplit("/", 1)[-1]) for p in paths}
+    count = Counter(names.values())
+    names = {p: n if count[n] == 1 else slug(p) for p, n in names.items()}
+    count = Counter(names.values())  # still the same: the path itself decides
+    return {p: n if count[n] == 1 else f"{n}_{hashlib.sha1(p.encode()).hexdigest()[:6]}" for p, n in names.items()}
+
+
+PAGE = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title}</title>
+{head}
+<style>:root{{color-scheme:light dark}}body{{font:18px system-ui,sans-serif;margin:20vh 24px;text-align:center;background:light-dark(#FAFAFA,#0E0E0E)}}a{{color:inherit}}</style>
+</head>
+<body>
+<h1>{title}</h1>
+<p><a href="{href}">{link}</a></p>
+</body>
+</html>
+"""
+
+
+def recipe_page(entry: dict, out_dir: Path, site_title: str, site_url: str) -> str:
+    """The page a shared link points to. Chat apps read the tags and run no
+    scripts; a browser goes straight on to the recipe, at the link's scale."""
+    fm = frontmatter(entry["src"])
+    name = entry["path"].rsplit("/", 1)[-1]
+    title = fm.get("title") or re.sub(r"[_-]+", " ", name).strip().capitalize()
+    about = " · ".join(filter(None, [time_text(fm), fm.get("description", "")]))
+    tags = [("og:type", "article"), ("og:site_name", site_title), ("og:title", title), ("og:description", about)]
+    if "image" in entry:
+        photo = f"img/{entry['image']}.jpg"
+        if (out_dir / photo).stat().st_size > PREVIEW_MAX:
+            photo = f"thumb/{entry['image']}.jpg"
+        with Image.open(out_dir / photo) as im:
+            width, height = im.size
+        # Chat apps want the whole address of a photo.
+        tags += [("og:image", f"{site_url or '..'}/{photo}"), ("og:image:type", "image/jpeg"),
+                 ("og:image:width", width), ("og:image:height", height), ("og:image:alt", title)]
+    head = [f'<meta property="{k}" content="{html.escape(str(v))}">' for k, v in tags if v]
+    head.append(f'<meta name="description" content="{html.escape(about)}">')
+    head.append(f'<meta name="twitter:card" content="{"summary_large_image" if "image" in entry else "summary"}">')
+    href = f"../#/r/{quote(entry['path'])}"  # quote leaves nothing that could end the script's text
+    head.append(f"<script>location.replace('{href}' + location.search)</script>")
+    return PAGE.format(title=html.escape(title), head="\n".join(head), href=href, link="Open the recipe")
 
 
 def site_files(app_dir: Path) -> list[str]:
@@ -166,6 +262,10 @@ def build(recipes_dir: Path, app_dir: Path, out_dir: Path, keep_photos: bool = F
             entry["steps"] = steps
         recipes.append(entry)
 
+    names = page_names([r["path"] for r in recipes])
+    for r in recipes:
+        r["page"] = names[r["path"]]
+
     skip_top = {"config", "tools"}
     folders = sorted(
         p.relative_to(recipes_dir).as_posix() for p in recipes_dir.rglob("*")
@@ -196,6 +296,14 @@ def build(recipes_dir: Path, app_dir: Path, out_dir: Path, keep_photos: bool = F
     (data_dir / "recipes.json").write_text(
         json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
     )
+    site_url = os.environ.get("SITE_URL", "").rstrip("/")
+    (out_dir / "r").mkdir(exist_ok=True)
+    for r in recipes:
+        (out_dir / "r" / f"{r['page']}.html").write_text(
+            recipe_page(r, out_dir, config["title"], site_url), encoding="utf-8")
+    if site_url:
+        (out_dir / "404.html").write_text(PAGE.format(
+            title="Recipe not found", head="", href=html.escape(site_url + "/"), link="All recipes"), encoding="utf-8")
     if keep_photos:  # photos of recipes that are gone or got a new photo
         used = {i for r in recipes for i in photo_ids(r)}
         for kind in ("img", "thumb"):

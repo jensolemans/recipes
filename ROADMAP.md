@@ -39,10 +39,6 @@ Before any new feature.
   hands-on time. Prep plus cook is hands-on, the rest of the total is waiting;
   check that this holds for all recipes. It helps 27 recipes that now look too
   long for a weeknight.
-- [ ] **Link previews.** A recipe link in a chat shows the photo, title and
-  time instead of a bare address. Needs a small page per recipe from
-  `build.py` with the preview tags, which opens the recipe in the app, since
-  `#/r/...` never reaches the server. Links from Share use these pages.
 - [ ] **Plan V2.** The weakest screen today: a timetable of empty cells, tiny
   cards with cut-off names, a title that does not line up with the top bar,
   and Saved above Today on phones. Model it on "Mijn Maaltijdplanner" in the
@@ -257,6 +253,7 @@ How each part works is in `docs/ARCHITECTURE.md`.
 - Scaling that respects fixed quantities, recipes inside recipes
 - Ingredients per chapter or by aisle, as tick boxes
 - Share (link, text, QR code) and print
+- Shared links show the photo, title and time in a chat
 - The path above a recipe opens the right folder, also in subfolders
 - Offline photos stay when a new version of the site comes
 - All action buttons on one row, the rest under ⋯

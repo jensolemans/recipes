@@ -90,8 +90,12 @@ jobs:
           key: photos-
           restore-keys: photos-
 
+      - id: pages
+        uses: actions/configure-pages@v6
+
       - name: Build site
         env:
+          SITE_URL: ${{ steps.pages.outputs.base_url }} # link previews need whole addresses
           SITE_TITLE: ${{ vars.SITE_TITLE }}
           GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
           AUTH_URL: ${{ vars.AUTH_URL }}
@@ -106,9 +110,6 @@ jobs:
             site/thumb
           key: photos-${{ hashFiles('site/img/**', 'site/thumb/**') }}
         continue-on-error: true
-
-      - id: pages
-        uses: actions/configure-pages@v6
 
       # The live site's version.txt is a fingerprint of everything but the
       # build time. A scheduled run stops here when it matches.

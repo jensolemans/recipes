@@ -76,6 +76,15 @@ async function staleWhileRevalidate(req, ev) {
   return net;
 }
 
+// A shared link without a connection: straight to the recipe, or home.
+async function sharedOffline(url) {
+  const scope = self.registration.scope;
+  const name = url.pathname.split('/').pop().replace(/\.html$/, '');
+  const index = await cached(new Request(new URL('data/recipes.json', scope)));
+  const r = index && (await index.json()).recipes.find((x) => x.page === name);
+  return Response.redirect(r ? `${scope}#/r/${r.path.split('/').map(encodeURIComponent).join('/')}${url.search}` : scope);
+}
+
 // Tapping a finished timer's notification brings the site back.
 self.addEventListener('notificationclick', (ev) => {
   ev.notification.close();
@@ -88,7 +97,12 @@ self.addEventListener('fetch', (ev) => {
   const req = ev.request;
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;
-  // Every page of the site is index.html with a different #hash.
+  // The small page a shared link points to (build.py) is a page of its own.
+  if (req.mode === 'navigate' && url.pathname.startsWith(new URL('r/', self.registration.scope).pathname)) {
+    ev.respondWith(fetch(req).catch(() => sharedOffline(url)));
+    return;
+  }
+  // Every other page of the site is index.html with a different #hash.
   const key = req.mode === 'navigate' ? new Request(new URL('./', self.registration.scope)) : req;
   // A photo's name changes with the photo, so a kept one is always right.
   if (/\/(img|thumb)\/[^/]+\.jpg$/.test(url.pathname)) { ev.respondWith(photo(req)); return; }
