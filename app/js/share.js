@@ -1,5 +1,5 @@
-// Share: a bottom sheet on phones (link, ingredients, whole recipe as
-// text) and a centred card with a QR code on bigger screens. The link
+// Share: a bottom sheet on phones (QR code, link, ingredients, whole recipe
+// as text) and a centred card with a big QR code on bigger screens. The link
 // carries the scale. Loaded when first opened.
 
 import { fmtDuration, fmtGrouped, fmtQuantity, shouldList } from './cooklang.js';
@@ -52,7 +52,7 @@ function methodLines({ recipe }) {
   return out;
 }
 
-/** Opens the share options: a bottom sheet on phones, a card with a QR code on bigger screens. */
+/** Opens the share options: a bottom sheet on phones, a card on bigger screens, both with a QR code. */
 export function openShare(e, parsed, size) {
   const dlg = $('#share');
   const url = location.href;
@@ -82,12 +82,13 @@ export function openShare(e, parsed, size) {
   };
 
   const sub = size ? `Opens at ${size}.` : '';
+  const qr = `<div class="share-qr">${qrSvg(url, `QR code for ${esc(e.title)}`)}</div>`;
   dlg.classList.toggle('is-wide', wide);
   dlg.innerHTML = wide ? `
     <button class="sheet-x share-x" data-close aria-label="Close">${CLOSE_ICON}</button>
     <h2 class="share-title">${esc(e.title)}</h2>
     <p class="share-sub">Scan with a phone camera to open it there. ${esc(sub)}</p>
-    <div class="share-qr">${qrSvg(url, `QR code for ${esc(e.title)}`)}</div>
+    ${qr}
     <button class="btn btn-primary share-main" data-act="link" autofocus>${LINK_ICON}Copy link</button>
     <div class="share-more">
       <button class="share-quiet" data-act="ingredients">${BULLETS_ICON}Copy ingredients</button>
@@ -99,6 +100,8 @@ export function openShare(e, parsed, size) {
       <div><b>${esc(e.title)}</b>${size ? `<small>${esc(size)}</small>` : ''}</div>
       <button class="sheet-x" data-close aria-label="Close">${CLOSE_ICON}</button>
     </div>
+    ${qr}
+    <p class="share-sub">Let a friend scan it with their phone.</p>
     <button class="share-row" data-act="link">${LINK_ICON}${canShare ? 'Share link' : 'Copy link'}</button>
     <button class="share-row" data-act="ingredients">${BULLETS_ICON}Copy ingredients</button>
     <button class="share-row" data-act="recipe">${TEXT_ICON}${canShare ? 'Share whole recipe' : 'Copy whole recipe'}</button>`;

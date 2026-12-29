@@ -5,6 +5,7 @@
 
 import * as drive from './drive.js';
 import { initParser, parseRecipe, readFrontmatter } from './cooklang.js';
+import { openPhotoChoice } from './choose.js';
 import { CLEAR_ICON, CLOSE_ICON, PASTE_ICON } from './icons.js';
 import { goLive } from './live.js';
 import { go, parseHash, renderAccount, route, signInFlow, watchSession } from './app.js';
@@ -127,47 +128,30 @@ async function clipboardPhoto() {
 }
 
 /** Asks for a dish photo: picked or taken, pasted, or from a link. Resolves with it, or null. */
-function choosePhoto(title) {
-  const dlg = $('#modal');
-  dlg.innerHTML = `<form method="dialog">
-    <h2>${esc(title)}</h2>
-    <p>Take a photo or pick one, or copy a photo on a recipe site and paste it.</p>
-    <div class="photo-choices">
-      <label class="btn btn-quiet">Choose photo<input type="file" id="pc-file" accept="image/*" hidden></label>
-      <button type="button" class="btn btn-quiet" id="pc-paste">Paste photo</button>
-      <button value="link" class="btn btn-quiet">Photo link</button>
-    </div>
-    <div class="modal-actions"><button value="cancel" class="btn btn-quiet">Cancel</button></div>
-  </form>`;
-  let photo = null;
-  const take = (blob) => { photo = blob; dlg.close('ok'); };
-  $('#pc-file', dlg).onchange = (ev) => { const f = ev.target.files?.[0]; if (f) take(f); };
-  $('#pc-paste', dlg).onclick = async () => {
-    let blob;
-    try { blob = await clipboardPhoto(); } catch { blob = undefined; }
-    if (blob) { take(blob); return; }
-    dlg.close('cancel');
-    toast(blob === null
-      ? 'There is no photo on the clipboard. Right-click or long-press the photo on the recipe site and copy it first.'
-      : 'This browser cannot read photos from the clipboard here. Press Ctrl+V while this window is open instead.');
-  };
-  // Ctrl+V while the window is open works too.
-  dlg.onpaste = (ev) => {
-    const img = [...(ev.clipboardData?.files || [])].find((f) => f.type.startsWith('image/'));
-    if (img) { ev.preventDefault(); take(img); }
-  };
+function choosePhoto(title, anchor) {
+  const dlg = $('#choose');
+  let photo = null, link = false;
+  const take = (blob) => { photo = blob; dlg.close(); };
   return new Promise((resolve) => {
-    dlg.onclose = async () => {
-      const v = dlg.returnValue;
-      dlg.returnValue = '';
-      dlg.onpaste = null;
-      if (v === 'ok') { resolve(photo); return; }
-      if (v !== 'link') { resolve(null); return; }
-      const url = await askText({ title: 'Photo link', body: 'Paste the web address of the photo. Right-click or long-press the photo on the recipe site and copy the image address.', label: 'Photo address', placeholder: 'https://' });
-      if (!url) { resolve(null); return; }
-      try { resolve(await photoFromLink(url)); } catch (err) { toast(err.message); resolve(null); }
-    };
-    dlg.showModal();
+    openPhotoChoice(anchor, title, {
+      file: take,
+      paste: async () => {
+        let blob;
+        try { blob = await clipboardPhoto(); } catch { blob = undefined; }
+        if (blob) { take(blob); return; }
+        dlg.close();
+        toast(blob === null
+          ? 'There is no photo on the clipboard. Right-click or long-press the photo on the recipe site and copy it first.'
+          : 'This browser cannot read photos from the clipboard here. Press Ctrl+V while this window is open instead.');
+      },
+      link: () => { link = true; dlg.close(); },
+      closed: async () => {
+        if (!link) { resolve(photo); return; }
+        const url = await askText({ title: 'Photo link', body: 'Paste the web address of the photo. Right-click or long-press the photo on the recipe site and copy the image address.', label: 'Photo address', placeholder: 'https://' });
+        if (!url) { resolve(null); return; }
+        try { resolve(await photoFromLink(url)); } catch (err) { toast(err.message); resolve(null); }
+      },
+    });
   });
 }
 
@@ -184,8 +168,8 @@ function showSaving(e, url) {
 }
 
 /** Change photo under the recipe's Edit: saves the photo next to the recipe in Drive. */
-export async function changePhoto(e) {
-  const picked = await choosePhoto(e.driveImage ? 'Change photo' : 'Add photo');
+export async function changePhoto(e, anchor) {
+  const picked = await choosePhoto(e.driveImage ? 'Change photo' : 'Add photo', anchor);
   if (!picked) return;
   const preview = URL.createObjectURL(picked);
   showSaving(e, preview);

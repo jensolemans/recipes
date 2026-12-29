@@ -12,6 +12,8 @@
      and the closed shopping list rail sits in the margin instead of pushing the page. */
   html { scrollbar-gutter: stable both-edges; }
   body.has-side:not(.side-open) { padding-right: 0; }
+  /* The editor is wider than the margin leaves room for: it stays beside the rail. */
+  body.has-side:not(.side-open)[data-view="editor"] { padding-right: var(--side-w); }
   body.has-side:not(.side-open)[data-view="home"] .topbar { right: 0; }
   body.has-side:not(.side-open) .toast, body.has-side:not(.side-open) .timers { left: 50%; }
 }

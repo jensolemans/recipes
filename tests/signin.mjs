@@ -102,7 +102,20 @@ export default async function () {
     await page.click('#edit-btn');
     await page.waitForSelector('#choose[open]');
     ok(decodeURIComponent(await page.getAttribute('#choose [data-pick="claude"]', 'href')) === `https://claude.ai/new?q=Change my recipe ${recipePath}.cook: `, 'Edit offers Claude with the recipe path');
-    await page.keyboard.press('Escape');
+    // Change photo asks where the photo is in the same popup.
+    await page.click('#choose [data-pick="photo"]');
+    await page.waitForSelector('#choose[open] [data-photo="file"]');
+    ok(await page.locator('#choose [data-photo] svg').count() === 3, 'Change photo offers three ways, each with an icon');
+    await page.waitForTimeout(200);
+    ok(await page.isVisible('#choose [data-photo="file"]'), 'and stays open');
+    await page.click('#choose [data-photo="link"]');
+    await page.waitForSelector('#modal[open] #ask-text');
+    await page.click('#modal [value="cancel"]');
+    await page.click('#edit-btn');
+    await page.click('#choose [data-pick="photo"]');
+    await page.setInputFiles('#pc-file', { name: 'dish.png', mimeType: 'image/png', buffer: PNG });
+    ok(await until2(page, () => page.textContent('#toast').then((s) => s.includes('Photo saved'))), 'a picked photo is saved to Drive');
+    await page.waitForSelector('#edit-btn');
     ok(decodeURIComponent(await page.getAttribute('.cooked a', 'href')).includes(`I just cooked my recipe ${recipePath}.cook.`), 'the end of the method asks what to change after cooking');
 
     // Finishing cook mode asks what to improve, with Just finish first.

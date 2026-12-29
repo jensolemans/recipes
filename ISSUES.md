@@ -17,8 +17,22 @@ fixes it. Bigger features go in `ROADMAP.md`.
 - Put all the action buttons on a recipe (cook, save, edit, ...) in one row and only use the ... button if it were to spill onto the next rown and hide the items that won't fit under the ...
 - Add an overview something to the shopping cart so you can quickly see what recipes and servings you are shopping for. Handy with big lists.
 - Narrow the Google Drive access. The site and the connector ask for access to the whole Drive, while they only need the recipe folder. Look into a narrower scope (or a separate Google account that only holds the recipe folder) without breaking files made by the Cooklang app and the desktop folder.
+- Signing in is slow, and it happens often. Two parts:
+  - The sign-in itself: the page starts asking the Worker for the new pass before it is there, and Cloudflare KV can remember "not there yet" for up to a minute (likely cause, not measured yet). Hand the pass over another way.
+  - Opening or refreshing the site signed in: the avatar at the top spins for 1 to 2 seconds, and editing waits, while the whole Drive folder is read. Keep the last file list on the device, show everything at once and check Drive behind it.
+  - Find out why it is needed often: a device should stay signed in.
+- Some screens don't have a nice layout yet. Seen on 29 December 2026:
+  - Plan on a computer: small cards with cut-off names, and most of the screen empty. The title does not line up with the top bar (see plan V2 in `ROADMAP.md`).
+  - Shopping list and mise en place on a computer: one narrow column in the middle.
+  - Shopping list: the By aisle / By recipe switch does not line up with the rest.
+  - Recipe on a phone: Cook and the other buttons are below the first screen.
 
 ## Fixed
+- When you change the servings in cook mode the screen flashes with an expanding animation.
+- In cook mode's "all steps" view, going to the buttons at the bottom with the keyboard makes the page jump to another step.
+- Sharing on a phone should also offer the QR code, to scan with a friend's phone.
+- The change photo popup is just three buttons. Make it match the other popups, with an icon per button.
+- Editor on a computer: the side rail covers part of Save and the close button.
 - When checking off an item in the shopping list somethimes it gets lined out in place and sometimes moved to the bottom? Why the descrepency. I prefer the move to bottom everywhere. Or am i just wrong. Good to maybe add an animation and sound here? Because the item disappears so fast it is confusing sometimes.
 - At the end of a recipe prompt the user to make changes to improve the recipe based on what they noticed during cooking with either the AI edit or manual.
 - The timers crash when you close the tab or the page reloads. Is there a way to make the timers more reliable?

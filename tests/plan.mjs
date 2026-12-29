@@ -32,7 +32,7 @@ export default async function () {
     const shot = (name) => (process.env.SHOT_DIR ? page.screenshot({ path: `${process.env.SHOT_DIR}/${name}.png` }) : null);
 
     await page.goto(`${BASE}/#/r/01%20Breakfast/crepes`);
-    await page.waitForSelector('#save-btn', { timeout: 15000 });
+    await page.waitForSelector('#save-btn', { state: 'attached', timeout: 15000 });
     // Save is in the row, or under ⋯ when the row is too narrow for it.
     // Wait for the page drawn from Drive, with its list button, to fit its row.
     await page.waitForSelector('#add-list', { state: 'attached' });

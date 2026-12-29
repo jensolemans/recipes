@@ -145,14 +145,16 @@ export async function showCook(rawPath, params) {
 
   // Every step in full in one column: the one at the top of the screen is the
   // current one and the page snaps to it, with the next one below.
+  // Drawn with its place already marked, so a redraw does not fade the steps in.
+  const place = (n) => (n === at ? ' is-now' : n < at ? ' is-done' : n === at + 1 ? ' is-next' : '');
   const flowHTML = () => {
-    const out = [`<li class="cf-step cf-mise" data-at="0">${miseHTML()}</li>`];
+    const out = [`<li class="cf-step cf-mise${place(0)}" data-at="0">${miseHTML()}</li>`];
     let chapter = '';
     steps.forEach((s, i) => {
       const n = i + 1;
       if (s.chapter && s.chapter !== chapter) out.push(`<li class="cf-chapter">${esc(s.chapter)}</li>`);
       chapter = s.chapter;
-      out.push(`<li class="cf-step" data-at="${n}"><p class="cook-count">Step ${n} of ${steps.length}</p>${stepHTML({ ...s, chapter: '' })}</li>`);
+      out.push(`<li class="cf-step${place(n)}" data-at="${n}"><p class="cook-count">Step ${n} of ${steps.length}</p>${stepHTML({ ...s, chapter: '' })}</li>`);
     });
     return `<ol class="cook-flow">${out.join('')}</ol>`;
   };
@@ -306,6 +308,8 @@ export async function showCook(rawPath, params) {
     modeBtn.setAttribute('aria-label', modeBtn.title);
 
     side.innerHTML = sideHTML();
+    // Other servings in scroll mode: draw again without moving the page.
+    const stay = mode === 'scroll' && $('.cook-flow', stage) ? scrollY : null;
     if (mode === 'steps') {
       stage.innerHTML = `<div class="cook-card${dir > 0 ? ' from-right' : dir < 0 ? ' from-left' : ''}">${at ? stepHTML(steps[at - 1]) : miseHTML()}</div>`;
     } else stage.innerHTML = flowHTML();
@@ -316,7 +320,7 @@ export async function showCook(rawPath, params) {
     drawScaler();
     wire();
     syncHash();
-    if (mode === 'scroll') { mark(); scrollToStep(at, false); } else if (moved) window.scrollTo({ top: 0 });
+    if (stay != null) { mark(); window.scrollTo({ top: stay }); } else if (mode === 'scroll') { mark(); scrollToStep(at, false); } else if (moved) window.scrollTo({ top: 0 });
   };
 
   const wireFoot = () => {

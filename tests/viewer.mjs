@@ -200,4 +200,16 @@ export default async function () {
     ok(await page.waitForSelector('.recipe .step', { timeout: 8000 }).then(() => true, () => false), 'a recipe opens and scales without a connection');
     await ctx.close();
   }
+
+  // sharing on a phone: a QR code to scan, above the rows
+  {
+    const page = await newPage({ viewport: { width: 390, height: 844 } });
+    await page.goto(`${BASE}/#/r/01%20Breakfast/crepes`);
+    await page.waitForSelector('#share-btn', { state: 'attached' });
+    await page.$eval('#share-btn', (b) => b.click());
+    await page.waitForSelector('#share[open]');
+    ok(await page.isVisible('#share .share-qr svg') && await page.locator('#share .share-row').count() === 3, 'Share on a phone shows a QR code and the three rows');
+    ok(await page.$eval('#share', (d) => d.scrollHeight <= d.clientHeight), 'all of it fits without scrolling');
+    await page.close();
+  }
 }

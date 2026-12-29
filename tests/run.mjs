@@ -2,6 +2,7 @@
 //
 //   node tests/run.mjs                    every area, on the fixture recipes
 //   node tests/run.mjs list plan          only those areas
+//   node tests/run.mjs --jobs 1           one area at a time
 //   node tests/run.mjs --recipes "<dir>"  on another recipe folder (your own)
 //   node tests/run.mjs --url http://localhost:8000 --recipes "<dir>"
 //                                         against a site that is already running
@@ -10,6 +11,10 @@
 // built from the recipe folder. Every area starts from a fresh fake Google
 // Drive with the same recipes, so areas can run on their own and in any
 // order. Nothing ever reaches the real Drive.
+//
+// Several areas run side by side, each in its own process and browser on the
+// one server, as many at once as the computer has room for. The output of an
+// area shows when it is done.
 import { spawn } from 'child_process';
 import fs from 'fs';
 import os from 'os';
@@ -25,6 +30,8 @@ const AREAS = ['viewer', 'cook', 'editor', 'signin', 'list', 'plan'];
 const args = process.argv.slice(2);
 const opt = (name) => { const i = args.indexOf(name); return i < 0 ? null : args.splice(i, 2)[1]; };
 let url = opt('--url');
+const jobs = Number(opt('--jobs') ?? Math.max(2, Math.floor(os.availableParallelism() / 2)));
+if (!Number.isInteger(jobs) || jobs < 1) { console.error('--jobs needs a whole number, 1 or more'); process.exit(2); }
 t.RECIPES = path.resolve(opt('--recipes') || path.join(HERE, 'fixtures', 'recipes'));
 const only = args.length ? args : AREAS;
 const unknown = only.filter((a) => !AREAS.includes(a));
@@ -50,6 +57,31 @@ if (!url) {
 }
 t.BASE = url.replace(/\/$/, '');
 console.log(`Testing ${t.BASE} with ${t.RECIPES}\n`);
+
+if (only.length > 1 && jobs > 1) {
+  const started = Date.now();
+  const seconds = (from) => `${Math.round((Date.now() - from) / 1000)} s`;
+  const queue = [...only], failed = [];
+  const runArea = (area) => new Promise((res) => {
+    const from = Date.now();
+    let out = '';
+    const child = spawn(process.execPath, [fileURLToPath(import.meta.url), area, '--url', t.BASE, '--recipes', t.RECIPES], { stdio: ['ignore', 'pipe', 'pipe'] });
+    child.stdout.setEncoding('utf8').on('data', (d) => { out += d; });
+    child.stderr.setEncoding('utf8').on('data', (d) => { out += d; });
+    child.on('error', (e) => { out += e.stack; failed.push(area); res(); });
+    child.on('close', (code) => {
+      if (code !== 0 && !failed.includes(area)) failed.push(area);
+      // The first lines only repeat the address.
+      console.log(`${out.slice(Math.max(0, out.indexOf('----'))).trim()} (${area}, ${seconds(from)})\n`);
+      res();
+    });
+  });
+  await Promise.all(Array.from({ length: Math.min(jobs, only.length) }, async () => {
+    while (queue.length) await runArea(queue.shift());
+  }));
+  console.log(failed.length ? `FAILED: ${failed.join(', ')} (${seconds(started)})` : `ALL AREAS PASSED (${seconds(started)})`);
+  process.exit(failed.length ? 1 : 0);
+}
 
 t.browser = await chromium.launch();
 let crashed = false;

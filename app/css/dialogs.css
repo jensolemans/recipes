@@ -38,7 +38,7 @@
 .modal-field input:focus { outline: none; border-color: var(--strong); }
 
 /* ---------- share ---------- */
-/* Phones: a bottom sheet with three rows. Bigger screens: a card in the middle
+/* Phones: a bottom sheet with a QR code and three rows. Bigger screens: a card in the middle
    with a big QR code, the black Copy link and the text options quietly below. */
 body:has(.share[open]) { overflow: hidden; }
 .share {
@@ -69,6 +69,8 @@ body:has(.share[open]) { overflow: hidden; }
 .share-sub { margin: 0 0 18px; color: var(--muted); font-size: 15px; }
 .share-qr { width: 280px; max-width: 100%; margin: 0 auto 20px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); }
 .qr { display: block; width: 100%; height: auto; }
+.share:not(.is-wide) .share-qr { width: min(220px, 60vw); margin: 4px auto 10px; }
+.share:not(.is-wide) .share-sub { margin: 0 16px 14px; text-align: center; font-size: 14px; }
 .share-main { width: 100%; min-height: 48px; gap: 8px; font-size: 16px; }
 .share-more { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 20px; margin-top: 14px; }
 .share-quiet {
@@ -78,7 +80,7 @@ body:has(.share[open]) { overflow: hidden; }
 .share-quiet:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .share .share-quiet svg { width: 18px; height: 18px; }
 
-/* ---------- new and edit: Ask Claude or the editor ---------- */
+/* ---------- new and edit: Ask Claude or the editor, and change photo ---------- */
 /* Phones: a bottom sheet like Share. Bigger screens: a small menu by the button. */
 body:has(.choose[open]:not(.is-pop)) { overflow: hidden; }
 .choose {
@@ -100,7 +102,7 @@ body:has(.choose[open]:not(.is-pop)) { overflow: hidden; }
 button.choose-opt { width: 100%; font: inherit; text-align: left; cursor: pointer; }
 .choose-opt b { display: block; font-size: 16px; line-height: 1.3; }
 .choose-opt small { display: block; color: var(--muted); font-size: 14px; line-height: 1.4; margin-top: 2px; }
-a.choose-opt:hover { border-color: var(--muted); }
+a.choose-opt:hover, button.choose-opt:hover { border-color: var(--muted); }
 .choose-opt.is-main { background: var(--strong); border-color: var(--strong); color: var(--on-strong); }
 .choose-opt.is-main small { color: inherit; opacity: .75; }
 .choose-opt.is-main:hover { opacity: .9; }
@@ -114,7 +116,7 @@ a.choose-opt:hover { border-color: var(--muted); }
 .choose.is-pop .choose-in { padding: 8px; gap: 6px; }
 .choose.is-pop .choose-opt { padding: 12px; }
 .choose.is-pop .choose-opt:not(.is-main) { border-color: transparent; }
-.choose.is-pop a.choose-opt:not(.is-main):hover { background: var(--soft); }
+.choose.is-pop :is(a, button).choose-opt:not(.is-main):hover { background: var(--soft); }
 .choose.is-pop .choose-opt b { font-size: 15px; }
 .choose.is-pop .choose-opt small { font-size: 13px; }
 

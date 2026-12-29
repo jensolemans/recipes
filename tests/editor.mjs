@@ -31,6 +31,15 @@ export default async function () {
     ok(saved.includes('@egg{4}'), 'edit saved to Drive');
     ok(await page.$eval('.ing-list', (ul) => ul.textContent.includes('4')), 'recipe page shows the saved version');
 
+    // on a wide screen the editor stays beside the closed side panel
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await page.goto(`${BASE}/#/edit/01%20Breakfast/crepes`);
+    await page.waitForSelector('#src');
+    const gap = await page.evaluate(() => document.querySelector('#rail').getBoundingClientRect().left - document.querySelector('#save').getBoundingClientRect().right);
+    ok(gap >= 0, `Save is not under the side panel (${Math.round(gap)}px free)`);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(`${BASE}/#/`);
+
     // conflict detection
     await page.goto(`${BASE}/#/edit/01%20Breakfast/crepes`);
     await page.waitForSelector('#src');

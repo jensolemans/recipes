@@ -97,7 +97,8 @@ writes with the cooklang-recipe skill and saves through the connector. Start
 blank / Edit the file opens the editor. Offline, or when the connector does
 not answer, the editor comes first and Ask Claude says why it is out; without
 `authUrl` they open the editor straight away. Edit on a recipe also has
-Change photo (signed in, with Drive): the picked photo shows dimmed with a
+Change photo (signed in, with Drive), which asks in the same popup where the
+photo comes from (`openPhotoChoice`): the picked photo shows dimmed with a
 spinner on the page while it saves. The recipe's buttons stay on one row
 (`fitActions` in `recipe.js`): the last ones that do not fit go under ⋯,
 which only shows then. The editor keeps unsaved work as a draft on the
@@ -115,7 +116,9 @@ The recipe page's chef hat button opens it. Step 0 is the mise en place
 (servings, ingredients and tools as ticks, shared with the recipe page), then
 one step at a time (swipe or buttons, arrow keys) or all steps in one column,
 where the current step snaps to the top with the next one half faded below
-(tap any step to glide to it; snapping is off during the glide for Safari);
+(tap any step to glide to it; snapping is off during the glide for Safari;
+the steps have a scroll margin for the bars, as scroll padding on the page
+would move it when a button in a bar gets the focus);
 the pick and "keep the screen on" (Wake Lock) are saved per device. The bar
 at the bottom has a pill per step, grouped and labelled by `== Section ==`
 chapters. From 900 px a list beside the step ticks off what is behind you.
@@ -132,9 +135,9 @@ describes it for the type check.
 
 ### Share (`share.js`, `qr.js`)
 
-The recipe page's share button opens a bottom sheet on phones (share link,
-copy ingredients, share the whole recipe as plain text) and a centred card
-with a QR code on bigger screens. The link carries the scale, so all of it
+The recipe page's share button opens a bottom sheet on phones (a QR code,
+share link, copy ingredients, share the whole recipe as plain text) and a
+centred card with a bigger QR code on bigger screens. The link carries the scale, so all of it
 opens at the current servings. `qr.js` is a small hand-written QR code maker
 (byte mode, level M).
 
@@ -269,6 +272,8 @@ resized by the Images binding). Setup in `connector/README.md`.
   `tests/lib.mjs`: the checks and an in-memory fake of the Google Drive API.
   It starts its own `dev.py` on a free port with `tests/fixtures/recipes/`,
   and every area starts from a fresh fake Drive, so areas run on their own.
+  Several areas run side by side, up to half the computer's cores at once
+  (at least two); `--jobs 1` runs them one at a time.
   `--recipes <dir>` runs them on another folder, `--url` against a running
   site. Every page counts Content Security Policy violations as errors.
 - `tests/fixtures/recipes/`: a few real recipes, `config/aisle.conf` and a
