@@ -269,6 +269,8 @@ resized by the Images binding). Setup in `connector/README.md`.
   `tests/lib.mjs`: the checks and an in-memory fake of the Google Drive API.
   It starts its own `dev.py` on a free port with `tests/fixtures/recipes/`,
   and every area starts from a fresh fake Drive, so areas run on their own.
+  Several areas run side by side, up to half the computer's cores at once
+  (at least two); `--jobs 1` runs them one at a time.
   `--recipes <dir>` runs them on another folder, `--url` against a running
   site. Every page counts Content Security Policy violations as errors.
 - `tests/fixtures/recipes/`: a few real recipes, `config/aisle.conf` and a

@@ -34,8 +34,8 @@ the part you change; keep it up to date in the same commit.
   No full screenshot pass and no tests after each change.
 - When Jens is happy and wants to commit: one full check on desktop and phone
   width (390 px), light and dark mode, then run the tests, then commit.
-- Tests: `node tests/run.mjs` (or one area: `node tests/run.mjs list`). It
-  starts its own server on the fixture recipes. Needs `npm i -g playwright`
+- Tests: `node tests/run.mjs` runs all areas side by side (or one area:
+  `node tests/run.mjs list`). It starts its own server on the fixture recipes. Needs `npm i -g playwright`
   once. Type check: `tsc -p jsconfig.json` (needs `npm i -g typescript`).
   Both must pass before every commit; CI runs them too.
 - Never write to the real Drive folder while testing; the tests use the fake.

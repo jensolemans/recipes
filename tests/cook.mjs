@@ -70,7 +70,10 @@ export default async function () {
     ok((await nowStep()) === '2' && (await atTop()) < 4, `tapping the next step scrolls it to the top (now ${await nowStep()}, ${Math.round(await atTop())}px off)`);
     await page.click('.cf-step[data-at="1"] .cook-text');
     await page.waitForFunction(() => document.querySelector('.cf-step.is-now')?.dataset.at === '1', null, { timeout: 3000 }).catch(() => {});
-    await page.click('#cook-next');
+    await page.waitForTimeout(800); // let it land
+    // Not page.click: it first scrolls the button into view, which moves the
+    // page a step on, as the footer sits inside the scroll padding.
+    await page.$eval('#cook-next', (el) => el.click());
     await page.waitForFunction(() => document.querySelector('.cf-step.is-now')?.dataset.at === '2', null, { timeout: 3000 }).catch(() => {});
     ok((await nowStep()) === '2' && (await page.textContent('.cook-where')).startsWith('2 of '), 'Next scrolls to the next step');
     const skipped = await page.evaluate(async () => {
