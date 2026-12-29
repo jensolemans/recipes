@@ -67,7 +67,6 @@
 .recipe-more summary { display: grid; place-items: center; }
 .recipe-more .menu-pop { width: 200px; }
 .recipe-more .menu-pop.at-left { right: auto; left: 0; }
-.photo-choices { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; }
 
 .recipe-body {
   display: grid; grid-template-columns: minmax(250px, 340px) minmax(0, 1fr); gap: 48px; margin-top: 44px; align-items: start;

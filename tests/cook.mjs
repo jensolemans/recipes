@@ -71,9 +71,14 @@ export default async function () {
     await page.click('.cf-step[data-at="1"] .cook-text');
     await page.waitForFunction(() => document.querySelector('.cf-step.is-now')?.dataset.at === '1', null, { timeout: 3000 }).catch(() => {});
     await page.waitForTimeout(800); // let it land
-    // Not page.click: it first scrolls the button into view, which moves the
-    // page a step on, as the footer sits inside the scroll padding.
-    await page.$eval('#cook-next', (el) => el.click());
+    const still = await page.evaluate(async () => {
+      const y = scrollY;
+      document.querySelector('#cook-next').focus();
+      await new Promise((r) => setTimeout(r, 300));
+      return Math.abs(scrollY - y);
+    });
+    ok(still < 4, `going to Next with the keyboard does not move the page (${Math.round(still)}px)`);
+    await page.click('#cook-next');
     await page.waitForFunction(() => document.querySelector('.cf-step.is-now')?.dataset.at === '2', null, { timeout: 3000 }).catch(() => {});
     ok((await nowStep()) === '2' && (await page.textContent('.cook-where')).startsWith('2 of '), 'Next scrolls to the next step');
     const skipped = await page.evaluate(async () => {
@@ -91,6 +96,15 @@ export default async function () {
     await page.click(`.cb-pill[data-at="${last}"]`);
     await page.waitForFunction((n) => document.querySelector('.cf-step.is-now')?.dataset.at === String(n), last, { timeout: 3000 }).catch(() => {});
     ok((await page.textContent('#cook-next')).includes('Finish'), 'on the last step Next becomes Finish');
+    await page.click('.cb-pill[data-at="0"]');
+    await page.waitForFunction(() => document.querySelector('.cf-mise')?.classList.contains('is-now'), null, { timeout: 3000 }).catch(() => {});
+    await page.waitForTimeout(800); // let it land
+    const fade = await page.evaluate(() => {
+      document.querySelector('#cook-scaler [data-d="1"]').click();
+      const css = getComputedStyle(document.querySelector('.cf-mise'));
+      return `${css.opacity} ${css.transform}`;
+    });
+    ok(fade === '1 none', `other servings show at once, without fading in (${fade})`);
     await page.click('#cook-mode'); // leave it in steps mode for the next test
     await page.close();
 

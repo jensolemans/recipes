@@ -4,8 +4,9 @@
 // Without the connector (no authUrl) they open the editor straight away;
 // offline, or when it does not answer, the editor comes first.
 // A bottom sheet on phones, a small menu by the button on bigger screens.
+// Change photo asks where the photo comes from in the same popup.
 
-import { CHECK_ICON, CLOSE_ICON, FILE_ICON, OFFLINE_ICON, PHOTO_ICON, SPARK_ICON } from './icons.js';
+import { CHECK_ICON, CLOSE_ICON, FILE_ICON, LINK_ICON, OFFLINE_ICON, PASTE_ICON, PHOTO_ICON, SPARK_ICON } from './icons.js';
 import { parseHash } from './app.js';
 import { editorView } from './lazy.js';
 import { S } from './state.js';
@@ -78,6 +79,65 @@ document.addEventListener('click', (ev) => {
   openChoose(at, a.dataset.claude || null, 'after' in a.dataset);
 });
 
+/** One option in the popup: an icon, a title and a line under it. */
+const opt = (main, attrs, icon, title, sub, tag = 'a') =>
+  `<${tag} class="choose-opt${main ? ' is-main' : ''}" ${attrs}>${icon}<span><b>${title}</b><small>${sub}</small></span></${tag}>`;
+
+const headHTML = (title, sub, grab = true) => `${grab ? '<div class="sheet-grab" aria-hidden="true"></div>' : ''}
+    <div class="choose-head"><div><b>${esc(title)}</b><small>${sub}</small></div>
+      <button class="sheet-x" data-close aria-label="Close">${CLOSE_ICON}</button></div>`;
+
+/** Opens the filled popup: a sheet on phones, else a small menu by `anchor`. */
+function show(dlg, anchor, pop) {
+  const x = $('[data-close]', dlg);
+  if (x) x.onclick = () => dlg.close();
+  dlg.onclick = (ev) => { if (ev.target === dlg) dlg.close(); };
+  dlg.style.left = dlg.style.top = '';
+  dlg.showModal();
+  if (!pop) return;
+  // Under the button, or above it when there is no room below.
+  const r = anchor.getBoundingClientRect();
+  const w = dlg.offsetWidth, h = dlg.offsetHeight;
+  const left = Math.max(16, Math.min(r.right - w, innerWidth - w - 16));
+  const top = r.bottom + 8 + h > innerHeight - 8 ? Math.max(8, r.top - 8 - h) : r.bottom + 8;
+  dlg.style.left = `${left}px`;
+  dlg.style.top = `${top}px`;
+}
+
+/**
+ * Where the dish photo comes from, in the same popup as Edit. `on.file(file)`
+ * (also for Ctrl+V), `on.paste()` and `on.link()` run with the popup still
+ * open; `on.closed()` once it is shut.
+ */
+export function openPhotoChoice(anchor, title, on) {
+  const dlg = $('#choose');
+  const pop = wideBrowse.matches;
+  dlg.setAttribute('aria-label', title);
+  dlg.classList.toggle('is-pop', pop);
+  dlg.innerHTML = `<div class="choose-in">
+    ${pop ? '' : headHTML(title, 'Where is the photo?')}
+    ${opt(true, 'type="button" data-photo="file"', PHOTO_ICON, 'Choose photo', 'Take one or pick it from this device.', 'button')}
+    ${opt(false, 'type="button" data-photo="paste"', PASTE_ICON, 'Paste photo', 'Copy the photo on a recipe site first.', 'button')}
+    ${opt(false, 'type="button" data-photo="link"', LINK_ICON, 'Photo link', 'Use the web address of a photo.', 'button')}
+    <input type="file" id="pc-file" accept="image/*" hidden>
+  </div>`;
+  const input = $('#pc-file', dlg);
+  input.onchange = () => { if (input.files?.[0]) on.file(input.files[0]); };
+  $('[data-photo="file"]', dlg).onclick = () => input.click();
+  $('[data-photo="paste"]', dlg).onclick = on.paste;
+  $('[data-photo="link"]', dlg).onclick = on.link;
+  dlg.onpaste = (ev) => {
+    const img = [...(ev.clipboardData?.files || [])].find((f) => f.type.startsWith('image/'));
+    if (img) { ev.preventDefault(); on.file(img); }
+  };
+  dlg.onclose = () => {
+    if (dlg.open) return; // the Edit popup it came from, closing a moment late
+    dlg.onclose = dlg.onpaste = null;
+    on.closed();
+  };
+  show(dlg, anchor, pop);
+}
+
 /**
  * Ask Claude or the editor, for a new recipe (no path) or an edit. `after`:
  * the recipe was just cooked, so it asks what to improve for next time.
@@ -88,8 +148,6 @@ export function openChoose(anchor, path, after = false, finish = false) {
   const pop = wideBrowse.matches;
   const why = noClaude();
   const editor = path ? `#/edit/${encPath(path)}` : '#/new';
-  const opt = (main, attrs, icon, title, sub, tag = 'a') =>
-    `<${tag} class="choose-opt${main ? ' is-main' : ''}" ${attrs}>${icon}<span><b>${title}</b><small>${sub}</small></span></${tag}>`;
   const claude = why === 'none' ? ''
     : why ? `<div class="choose-opt is-off">${OFFLINE_ICON}<span><b>Ask Claude</b><small>${esc(why)}</small></span></div>`
     : opt(!finish, `href="${esc(CLAUDE_NEW + encodeURIComponent(claudeText(path, after)))}" target="_blank" rel="noopener" data-pick="claude"`, SPARK_ICON, 'Ask Claude',
@@ -107,9 +165,7 @@ export function openChoose(anchor, path, after = false, finish = false) {
   dlg.setAttribute('aria-label', title);
   dlg.classList.toggle('is-pop', pop);
   dlg.innerHTML = `<div class="choose-in">
-    ${pop && !after ? '' : `${pop ? '' : '<div class="sheet-grab" aria-hidden="true"></div>'}
-    <div class="choose-head"><div><b>${esc(title)}</b><small>${sub}</small></div>
-      <button class="sheet-x" data-close aria-label="Close">${CLOSE_ICON}</button></div>`}
+    ${pop && !after ? '' : headHTML(title, sub, !pop)}
     ${finish ? opt(true, 'type="button" data-pick="done"', CHECK_ICON, 'Just finish', 'Nothing to change. Back to the recipe.', 'button') : ''}
     ${why ? file + claude : claude + file}
     ${photo}
@@ -118,21 +174,8 @@ export function openChoose(anchor, path, after = false, finish = false) {
     a.onclick = () => {
       if (a.dataset.pick === 'claude') connectorChecked = 0; // look again when the page comes back
       dlg.close();
-      if (a.dataset.pick === 'photo' && e) editorView().then((v) => v.changePhoto(e));
+      if (a.dataset.pick === 'photo' && e) editorView().then((v) => v.changePhoto(e, anchor));
     };
   });
-  const x = $('[data-close]', dlg);
-  if (x) x.onclick = () => dlg.close();
-  dlg.onclick = (ev) => { if (ev.target === dlg) dlg.close(); };
-  dlg.style.left = dlg.style.top = '';
-  dlg.showModal();
-  if (pop) {
-    // Under the button, or above it when there is no room below.
-    const r = anchor.getBoundingClientRect();
-    const w = dlg.offsetWidth, h = dlg.offsetHeight;
-    const left = Math.max(16, Math.min(r.right - w, innerWidth - w - 16));
-    const top = r.bottom + 8 + h > innerHeight - 8 ? Math.max(8, r.top - 8 - h) : r.bottom + 8;
-    dlg.style.left = `${left}px`;
-    dlg.style.top = `${top}px`;
-  }
+  show(dlg, anchor, pop);
 }

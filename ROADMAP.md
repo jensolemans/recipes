@@ -129,6 +129,26 @@ Mostly front end, quick wins, used every week.
   Add to list sheet, where shopping is decided. Chapters in recipes should
   be components that can be made separately (see `ISSUES.md`), which the
   cooklang-recipe skill takes care of.
+- [ ] **Cook mode people find.** Friends stay on the recipe page and never
+  open cook mode: the button is one round icon among others, and on phones it
+  is below the first screen. Make Cook the obvious next step, for example a
+  labelled button pinned at the bottom on phones. Start with mockups of the
+  recipe page on phone and desktop.
+- [ ] **Photos in steps.** More than one photo per recipe, so each step can
+  have its own, shown in the method and large in cook mode. Cooklang does
+  this with files next to the recipe, named with the step number (like
+  `Chicken French.3.jpg`); its docs disagree on whether counting starts at 0
+  or 1, so check what the Cooklang app does first. Needs the build, the live
+  Drive photos, the editor (add a photo to a step), moving and deleting a
+  recipe with all its photos, and `set_photo` in the connector.
+  *Mela, Mealie, Crouton.*
+- [ ] **Plan V2.** A better meal plan, modelled on "Mijn Maaltijdplanner" in
+  the Albert Heijn app: a cooking calendar for recipes, products and notes,
+  planned straight from the recipe page, with the ingredients put on the
+  shopping list in one tap. Today's plan has the same parts but feels like a
+  timetable: tiny cards, rows of empty meals, and Saved above Today on phones.
+  Start with mockups based on screenshots of the AH app, then replace the
+  drawing (`planner-view.js`) and keep the data and sync (`plan.js`).
 - [ ] **Plans through Claude.** Connector tools to read and change the plan
   (`read_plan`, `plan_recipe`, `move_meal`), so a saved import can go
   straight into Saved and "plan me five dinners from my collection,
@@ -214,8 +234,6 @@ Useful, but lower priority.
   list items and for "what can I make now". *Samsung Food, Paprika.*
 - [ ] **Shopping list extras.** Lists per store, adding items by voice, and
   sharing the list with someone else in the house. *Paprika, Samsung Food.*
-- [ ] **Photos in steps and more than one photo per recipe.**
-  *Mela, Mealie, Crouton.*
 - [ ] **Scale to what you have.** "I have 600 g chicken" scales the whole
   recipe to match. *Crouton, Paprika.*
 - [ ] **Timers that survive.** Keep running across pages and restarts, with a
