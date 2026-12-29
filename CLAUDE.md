@@ -23,8 +23,8 @@ the part you change; keep it up to date in the same commit.
 - `tests/`: browser tests per area on `tests/fixtures/recipes/`.
 - `.github/workflows/`: `test.yml` (branches, PRs), `publish.yml` (tests,
   then hourly build and deploy).
-- `ROADMAP.md`: features still to build, in order. `ISSUES.md`: Jens's own
-  list of bugs and annoyances.
+- `ROADMAP.md`: everything still to do, in order: bugs, improvements and
+  features. New ideas go under its Inbox.
 
 ## Working on it
 
@@ -42,9 +42,9 @@ the part you change; keep it up to date in the same commit.
 - Connector (`connector/`): run `npm test` there before every
   `npx wrangler deploy`. Deploying changes what Claude sees at once, so do it
   only when the tests pass.
-- Tick a `ROADMAP.md` item off in the same commit that ships it.
-- `ISSUES.md`: Jens edits it by hand; only change it when asked, or to tick
-  off an issue in the commit that fixes it.
+- When something ships, move its `ROADMAP.md` item to Done as one short line,
+  in the same commit. Jens also edits this file by hand: otherwise only change
+  it when asked.
 - Pushing to `main` publishes the site within about a minute (after the
   tests pass). Do changes on a branch first.
 - A new file in `app/` is picked up offline by itself. A new module that is
