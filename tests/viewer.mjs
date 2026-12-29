@@ -248,4 +248,46 @@ export default async function () {
     ok(await page.$eval('#share', (d) => d.scrollHeight <= d.clientHeight), 'all of it fits without scrolling');
     await page.close();
   }
+
+  // a shared link: its own page with the preview tags, which opens the recipe
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] });
+    const page = watch(await ctx.newPage());
+    await page.goto(`${BASE}/#/r/01%20Breakfast/crepes?s=8`);
+    await page.waitForSelector('.recipe .step');
+    await page.click('#share-btn');
+    await page.click('#share[open] [data-act="link"]');
+    await page.waitForSelector('#share', { state: 'hidden' });
+    const link = await page.evaluate(() => navigator.clipboard.readText());
+    ok(link === `${BASE}/r/crepes?s=8`, `Share copies the link with a preview (${link})`);
+
+    // As a chat app reads it: the page itself, no scripts.
+    const src = await (await ctx.request.get(link)).text();
+    const tag = (name) => src.match(new RegExp(`property="${name}" content="([^"]*)"`))?.[1] || '';
+    ok(tag('og:title') === 'Crêpes' && tag('og:description').startsWith('45 min · Thin Flemish'), `the preview has the title and time (${tag('og:title')}, ${tag('og:description').slice(0, 25)})`);
+    const photo = await ctx.request.get(tag('og:image'));
+    ok(photo.ok() && photo.headers()['content-type'] === 'image/jpeg' && Number(tag('og:image:width')) > 0, `and the photo, with its whole address (${tag('og:image')})`);
+
+    const opens = async (url, hash) => {
+      await page.goto('about:blank');
+      await page.goto(url).catch(() => {}); // it moves on while loading
+      return until2(page, async () => page.url() === `${BASE}/${hash}` && await page.isVisible('.recipe .step'));
+    };
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    ok(await opens(link, '#/r/01%20Breakfast/crepes?s=8'), 'the link opens the recipe at its scale');
+    await ctx.setOffline(true);
+    ok(await opens(link, '#/r/01%20Breakfast/crepes?s=8'), 'also without a connection');
+    await ctx.close();
+  }
+
+  // the same link where an older offline helper answers it with index.html
+  {
+    const ctx = await browser.newContext({ serviceWorkers: 'block' });
+    const page = await ctx.newPage();
+    const home = await (await ctx.request.get(`${BASE}/`)).text();
+    await page.route('**/r/crepes?s=8', (r) => r.fulfill({ contentType: 'text/html', body: home }));
+    await page.goto(`${BASE}/r/crepes?s=8`).catch(() => {});
+    ok(await until2(page, () => page.isVisible('.recipe .step')) && page.url().endsWith('/#/r/01%20Breakfast/crepes?s=8'), 'an older offline helper still gets to the recipe');
+    await ctx.close();
+  }
 }

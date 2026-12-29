@@ -9,6 +9,7 @@ export const S = {
   config: {},
   built: 0,
   recipes: new Map(), // path -> entry
+  pages: new Map(), // path -> name of its published page (r/<name>), for shared links
   folders: [],
   live: 'off', // off | loading | on
   drive: null, // { folders: Map, files: Map }

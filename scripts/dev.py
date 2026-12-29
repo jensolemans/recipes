@@ -56,6 +56,7 @@ if not recipes_dir.is_dir():
     sys.exit(f"Recipe folder not found: {recipes_dir}\nFix recipesDir in {SETTINGS}")
 
 os.environ["SITE_TITLE"] = settings.get("title") or "Recipes"
+os.environ["SITE_URL"] = f"http://localhost:{PORT}"
 os.environ["GOOGLE_CLIENT_ID"] = settings.get("clientId", "")
 os.environ["AUTH_URL"] = settings.get("authUrl", "")
 os.environ["GDRIVE_FOLDER_ID"] = settings.get("folderId", "")
@@ -86,10 +87,12 @@ def rebuild_if_needed() -> None:
 class Handler(SimpleHTTPRequestHandler):
     def translate_path(self, path):
         clean = path.split("?", 1)[0].split("#", 1)[0]
-        if clean.startswith(("/data/", "/img/", "/thumb/")) or clean == "/manifest.webmanifest":
-            if clean.startswith("/data/"):
+        if clean.startswith(("/data/", "/img/", "/thumb/", "/r/")) or clean == "/manifest.webmanifest":
+            if clean.startswith(("/data/", "/r/")):
                 rebuild_if_needed()
-            return super().translate_path(path).replace(str(APP), str(OUT), 1)
+            file = super().translate_path(path).replace(str(APP), str(OUT), 1)
+            # /r/crepes is r/crepes.html, as on GitHub Pages
+            return f"{file}.html" if clean.startswith("/r/") and "." not in clean else file
         return super().translate_path(path)
 
     def end_headers(self):

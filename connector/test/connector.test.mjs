@@ -76,6 +76,8 @@ t = text(await call('tools/call', { name: 'read_recipe', arguments: { path: '05 
 ok(t.includes('Photo: dal.jpg') && t.includes('#/r/05%20Mains/Curry/dal') && t.includes('@red lentils{200%g}'), 'read_recipe: text, photo, site link', t);
 t = text(await call('tools/call', { name: 'read_recipe', arguments: { path: 'https://jensolemans.github.io/recipes/#/r/05%20Mains/lasagna?s=2' } }));
 ok(t.includes('Layer @pasta'), 'read_recipe takes a site link', t);
+t = text(await call('tools/call', { name: 'read_recipe', arguments: { path: 'https://jensolemans.github.io/recipes/r/lasagna?s=2' } }));
+ok(t.includes('Layer @pasta'), 'read_recipe takes a shared link', t);
 t = text(await call('tools/call', { name: 'read_recipe', arguments: { path: 'dal' } }));
 ok(t.includes('Path: 05 Mains/Curry/dal.cook'), 'read_recipe finds a unique file name', t);
 m = await call('tools/call', { name: 'read_recipe', arguments: { path: 'nope' } });

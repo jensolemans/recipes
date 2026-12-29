@@ -49,7 +49,10 @@ async function boot() {
   S.built = data.built || 0;
   S.builtAisle = data.aisle || '';
   S.folders = (data.folders || []).filter((f) => !SKIP_TOP.test(f));
-  for (const r of data.recipes || []) S.recipes.set(r.path, makeEntry(r));
+  for (const r of data.recipes || []) {
+    S.recipes.set(r.path, makeEntry(r));
+    if (r.page) S.pages.set(r.path, r.page);
+  }
 
   const title = S.config.title || 'Recipes';
   document.title = title;
