@@ -282,6 +282,11 @@ export function apply(list, op) {
       l.recipes = l.recipes.filter((r) => !(op.dropRecipes || []).includes(r.id));
       break;
     }
+    case 'repath':
+      // A recipe was moved or renamed: the list follows it.
+      if (l.recipes.some((r) => r.path === op.from)) l.recipes = l.recipes.filter((r) => r.path !== op.to);
+      for (const r of l.recipes) if (r.path === op.from) { r.path = op.to; if (op.title) r.title = op.title; }
+      break;
     case 'clearAll': return emptyList();
     case 'restore': return cleanList(op.list);
     default: break;

@@ -10,7 +10,7 @@ manifest.webmanifest after the site title) and writes:
   img/<id>.jpg       full-size photo (max 1600 px)
   thumb/<id>.jpg     card thumbnail (max 640 px)
   version.txt        a fingerprint of all of it except the build time, so the
-                     hourly publish can tell that nothing changed
+                     scheduled publish can tell that nothing changed
 
 With --keep-photos the resized photos already in OUT_DIR stay (only new
 ones are made) and the ones no recipe uses any more are removed.

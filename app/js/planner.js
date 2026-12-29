@@ -17,7 +17,7 @@ export const canPlan = () => Boolean(S.plan && drive.wasSignedIn());
 export const P = () => S.plan.list;
 export const planServings = (x) => x.servings ?? P().servings;
 export const planTitleOf = (x) => (x.path && S.recipes.get(x.path)?.title) || x.title || prettifyFile((x.path || '').split('/').pop());
-// Only live data knows for sure that a recipe is gone; the built copy can be an hour old.
+// Only live data knows for sure that a recipe is gone; the built copy can be hours old.
 export const isGone = (x) => Boolean(x.path) && S.live === 'on' && !S.recipes.has(x.path);
 export const isCooked = (x) => x.kind === 'recipe' && plan.isCookedIn(P(), x);
 const mealOrder = (m) => [...plan.MEALS, 'notes'].indexOf(m);
